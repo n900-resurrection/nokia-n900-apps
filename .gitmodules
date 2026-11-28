@@ -82,3 +82,6 @@
 [submodule "apps/gothi-ir"]
 	path = apps/gothi-ir
 	url = https://github.com/n900-resurrection/gothi-ir.git
+[submodule "apps/abs-client"]
+	path = apps/abs-client
+	url = https://github.com/n900-resurrection/abs-client.git
