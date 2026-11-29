@@ -94,3 +94,10 @@ Remaining verification:
 The only frequency-setting command used wrote the already configured
 `90500` kHz value while the transmitter was disabled. The transmitter has
 never been enabled during these checks.
+
+## Sources
+
+- [cfmradio (kraziegent/cfmradio)](https://github.com/kraziegent/cfmradio): the FM radio application of the N900 in Hildon and C. `radio.c` shows how the audio of the
+  receiver (BCM2048) reaches the speaker: the ALSA mixer of the codec (`hw:0`) is set with `Input Select` = ADC, `PGA Capture Switch` and
+  `Left/Right PGA Mixer Line2L/Line2R Switch`, the audio is read from `hw:0` and played through PulseAudio; `n900-fmrx-enabler` (D-Bus
+  `de.pycage.FMRXEnabler.request`) loads the driver and powers the receiver. Used by `fm-scan` (gothi-fmtx 0.3.0) and as a guide for the walkie-talkie mode (issue #15).

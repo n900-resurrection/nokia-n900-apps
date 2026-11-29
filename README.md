@@ -311,4 +311,5 @@ Zbývá:
 - [debian900](https://github.com/dderby/debian900)
 - [Ubuntu Workshop – blog](https://ubuntu.com/blog/introducing-workshop-sandboxed-development-environments)
 - [Ubuntu Workshop – docs](https://ubuntu.com/workshop/docs/)
+- [cfmradio (kraziegent/cfmradio)](https://github.com/kraziegent/cfmradio): FM rádio pro N900 v Hildon+C (`radio.c`: nastavení ALSA mixeru kodeku `Line2` pro zvuk přijímače BCM2048, čtení z `hw:0` a přehrání přes PulseAudio; `n900-fmrx-enabler` pro zapnutí přijímače); vodítko pro `fm-scan` a pro walkie mód (issue #15)
 - [Phoronix](https://www.phoronix.com/news/Canonical-Ubuntu-Workshop), [9to5Linux](https://9to5linux.com/canonical-launches-ubuntu-workshop-for-sandboxed-development-environments)
