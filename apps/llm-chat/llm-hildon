@@ -1,0 +1,366 @@
+#!/opt/python3/bin/python3
+"""llm-hildon: LLM Chat for the N900 (Python 3 + hildonlite). A list of conversations, a chat window with a streamed answer, profiles for the models
+(OpenAI-compatible servers and Anthropic). Every view is a window of the native stack: the Back arrow goes one step back."""
+import ctypes
+import faulthandler
+import gettext
+import os
+import sys
+import time
+
+HERE = os.path.dirname(os.path.realpath(__file__))
+sys.path.insert(0, HERE)
+try:
+    import hildonlite as hl
+except ImportError:                       # in the repository: the copy of hildonlite next to this application
+    sys.path.insert(0, os.path.join(HERE, "..", "hildonlite"))
+    import hildonlite as hl
+from llmchat import __version__, config
+from llmchat.chats import Chat, Store, export_txt, transcript
+from llmchat.guicore import Reply
+from llmchat.providers import PRESETS
+
+_ = gettext.gettext
+BTN = 8                                    # HILDON_SIZE_THUMB_HEIGHT: big touch buttons (hl.THUMB is only the finger height)
+KEY_RETURN = 0xff0d
+CONTROL = 4
+KINDS = ("openai", "anthropic")
+KIND_LABELS = ("OpenAI-compatible", "Anthropic")
+LENGTH_LABELS = (_("Short (about 80 words)"), _("Medium (about 250 words)"), _("Long (up to 800 words)"))
+ABOUT = _("LLM Chat %s\nA chat with a language model: OpenAI-compatible servers (OpenAI, Z.AI, OpenRouter, Ollama or llama.cpp on your network, ...) "
+          "and Anthropic. Answers appear as they arrive. Conversations are kept on the phone (%s) and can be exported as text to MyDocs/LLMChat. "
+          "Ctrl+Enter sends. Inspired by n900-zai-chat by alexex1993.")
+
+
+def tv_end(tv):
+    """Scroll a TextView to its end (through a mark, which works before the layout is ready)."""
+    c_void_p = ctypes.c_void_p
+    it = ctypes.create_string_buffer(80)
+    hl._fn("gtk", "gtk_text_buffer_get_end_iter", None, c_void_p, c_void_p)(tv._buf, it)
+    mark = hl._fn("gtk", "gtk_text_buffer_get_mark", c_void_p, c_void_p, ctypes.c_char_p)(tv._buf, b"end")
+    if mark:
+        hl._fn("gtk", "gtk_text_buffer_move_mark", None, c_void_p, c_void_p, c_void_p)(tv._buf, mark, it)
+    else:
+        mark = hl._fn("gtk", "gtk_text_buffer_create_mark", c_void_p, c_void_p, ctypes.c_char_p, c_void_p, ctypes.c_int)(tv._buf, b"end", it, 0)
+    hl._fn("gtk", "gtk_text_view_scroll_to_mark", None, c_void_p, c_void_p, ctypes.c_double, ctypes.c_int, ctypes.c_double, ctypes.c_double)(
+        tv.ptr, mark, 0.0, 0, 0.0, 0.0)
+
+
+def tv_append(tv, text):
+    c_void_p = ctypes.c_void_p
+    it = ctypes.create_string_buffer(80)
+    hl._fn("gtk", "gtk_text_buffer_get_end_iter", None, c_void_p, c_void_p)(tv._buf, it)
+    data = text.encode("utf-8")
+    hl._fn("gtk", "gtk_text_buffer_insert", None, c_void_p, c_void_p, ctypes.c_char_p, ctypes.c_int)(tv._buf, it, data, len(data))
+    tv_end(tv)
+
+
+def hide_chars(entry):
+    hl._fn("gtk", "gtk_entry_set_visibility", None, ctypes.c_void_p, ctypes.c_int)(entry.ptr, 0)
+
+
+def main():
+    try:                                   # errors and crashes go to a log (a program started from the menu has no terminal)
+        logdir = os.path.dirname(config.config_path())
+        os.makedirs(logdir, exist_ok=True)
+        log = open(os.path.join(logdir, "hildon.log"), "w", buffering=1)
+        sys.stderr = log
+        faulthandler.enable(log)
+    except OSError:
+        pass
+    if not hl.init():
+        sys.exit("no X display")
+    cfg = config.load()
+    store = Store(config.data_dir())
+    st = {"reply": None, "chat": None, "view": None, "chats": [], "open": None}
+
+    # ---- the main window: the model and the conversations ----
+    win = hl.Window(_("LLM Chat"))
+    root = hl.VBox(spacing=4)
+    bar = hl.HBox(spacing=4)
+    b_model = hl.Button(_("Model"), "", size=hl.FINGER)
+    b_new = hl.Button(_("New chat"), size=hl.FINGER)
+    b_new.set_size_request(220, -1)
+    bar.add(b_model, expand=True)
+    bar.add(b_new)
+    root.add(bar)
+    lstore = hl.ListStore(1)
+    lview = hl.ListView(lstore)
+    area = hl.PannableArea()
+    area.add(lview)
+    root.add(area, expand=True)
+    win.add(root)
+
+    def when(t):
+        return time.strftime("%d.%m. %H:%M", time.localtime(t))
+
+    def fill_list():
+        st["chats"] = store.list()
+        lstore.clear()
+        for c in st["chats"]:
+            lstore.append(["%s\n%d × · %s" % (c.title, len(c.turns), when(c.modified))])
+        if not st["chats"]:
+            lstore.append([_("No conversations yet. Tap New chat.")])
+
+    def show_model():
+        p = config.current(cfg)
+        b_model.set_value("%s · %s" % (p["name"], p["model"]) if p else _("none yet: tap to add one"))
+
+    # ---- profiles ----
+    def pick_window(title, labels, current, on_pick):
+        w = hl.Window(title, quit_on_close=False)
+        ls = hl.ListStore(1)
+        for lab in labels:
+            ls.append([lab])
+        view = hl.ListView(ls)
+        pa = hl.PannableArea()
+        pa.add(view)
+        w.add(pa)
+
+        def tapped(_w):
+            k = view._current
+            if k is not None:
+                w.destroy()
+                on_pick(k)
+        view.connect("row-activated", tapped)
+        w.show()
+        if current is not None and 0 <= current < len(labels):
+            view.select(current)
+
+    def profile_window(base, old_name=None):
+        """The form of a profile as a view of the stack (a dialog with five fields would not fit the screen)."""
+        w = hl.Window(_("Profile"), quit_on_close=False)
+        outer = hl.VBox(spacing=4)
+        form = hl.VBox(spacing=2)
+        e_name, e_url, e_model, e_key = (hl.Entry(base.get("name", "")), hl.Entry(base.get("url", "")), hl.Entry(base.get("model", "")),
+                                         hl.Entry(base.get("key", "")))
+        hide_chars(e_key)
+        kind = hl.PickerButton(_("API"), KIND_LABELS, KINDS.index(base.get("kind", "openai")), size=hl.FINGER)
+        for lab, e in ((_("Name"), e_name), (_("Address (up to /v1 for OpenAI-compatible)"), e_url), (_("Model"), e_model),
+                       (_("API key (empty for a server that needs none)"), e_key)):
+            form.add(hl.Label(lab, xalign=0.0))
+            form.add(e)
+        form.add(kind)
+        pa = hl.PannableArea()
+        pa.add_viewport(form)
+        outer.add(pa, expand=True)
+        save = hl.Button(_("Save"), size=BTN)
+        outer.add(save)
+        w.add(outer)
+
+        def do_save(_b):
+            name, url, model = e_name.get_text().strip(), e_url.get_text().strip(), e_model.get_text().strip()
+            if not name or not model or not url.startswith(("http://", "https://")):
+                hl.info(w, _("Fill in the name, the model and an address that starts with http:// or https://"))
+                return
+            config.put_profile(cfg, {"name": name, "kind": KINDS[kind.get_active()], "url": url.rstrip("/"), "model": model, "key": e_key.get_text().strip()}, old_name)
+            config.save(cfg)
+            show_model()
+            w.destroy()
+        save.connect("clicked", do_save)
+        w.show()
+
+    def add_profile():
+        pick_window(_("Choose a provider"), [p["label"] for p in PRESETS], None,
+                    lambda k: profile_window({"name": PRESETS[k]["label"].split()[0], "kind": PRESETS[k]["kind"], "url": PRESETS[k]["url"], "model": PRESETS[k]["model"]}))
+
+    def choose_profile():
+        names = [p["name"] for p in cfg["profiles"]]
+        cur = config.current(cfg)
+        pick_window(_("Model"), ["%s · %s" % (p["name"], p["model"]) for p in cfg["profiles"]] + [_("+ Add a profile")],
+                    names.index(cur["name"]) if cur else None, lambda k: pick_profile(k))
+
+    def pick_profile(k):
+        if k >= len(cfg["profiles"]):
+            add_profile()
+            return
+        cfg["current"] = cfg["profiles"][k]["name"]
+        config.save(cfg)
+        show_model()
+
+    def edit_profile():
+        p = config.current(cfg)
+        if p:
+            profile_window(p, p["name"])
+        else:
+            add_profile()
+
+    def delete_profile():
+        p = config.current(cfg)
+        if p and hl.confirm(win, _("Delete the profile %s?") % p["name"]):
+            config.remove_profile(cfg, p["name"])
+            config.save(cfg)
+            show_model()
+
+    def choose_length():
+        def go(k):
+            cfg["length"] = k
+            config.save(cfg)
+        pick_window(_("Answer length"), LENGTH_LABELS, cfg["length"], go)
+
+    def toggle_plain():
+        cfg["plain"] = not cfg["plain"]
+        config.save(cfg)
+        hl.Banner(win, _("Plain text answers are on") if cfg["plain"] else _("Plain text answers are off (Markdown will show as it is)"))
+
+    # ---- a conversation ----
+    def open_chat(chat):
+        if st["open"]:                                       # one chat window at a time
+            return
+        cw = hl.Window(chat.title, quit_on_close=False)
+        v = {"win": cw, "chat": chat, "asked": None}
+        st["open"] = v
+        box = hl.VBox(spacing=2)
+        view = hl.TextView(transcript(chat), editable=False)
+        pa = hl.PannableArea()
+        pa.add(view)
+        box.add(pa, expand=True)
+        note = hl.Label("", xalign=0.0)
+        box.add(note)
+        row = hl.HBox(spacing=4)
+        inp = hl.TextView(chat.draft)
+        ipa = hl.PannableArea()
+        ipa.add(inp)
+        ipa.set_size_request(-1, 110)
+        send = hl.Button(_("Send"), size=BTN)
+        send.set_size_request(190, -1)
+        row.add(ipa, expand=True)
+        row.add(send)
+        box.add(row)
+        cw.add(box)
+        v.update(view=view, inp=inp, send=send, note=note)
+        v["do_send"] = lambda: do_send()
+
+        def do_send():
+            if st["reply"]:
+                st["reply"].cancel()                         # the button is Cancel while an answer is coming
+                return
+            q = inp.get_text().strip()
+            p = config.current(cfg)
+            if not q:
+                return
+            if not p:
+                hl.info(cw, _("Add a model first: Menu → Model, + Add a profile"))
+                return
+            v["asked"] = q
+            chat.draft = q
+            store.save(chat)
+            inp.set_text("")
+            tv_append(view, ("\n\n" if chat.turns else "") + "» " + q + "\n\n")
+            note.set_text(_("Waiting for %s...") % p["name"])
+            send.set_title(_("Cancel"))
+            st["reply"] = Reply(p, chat, q, cfg["length"], cfg["plain"])
+            v["profile"] = p["name"]
+        send.connect("clicked", lambda b: do_send())
+
+        def key(keyval, state, hw):
+            if keyval == KEY_RETURN and state & CONTROL:
+                do_send()
+                return True
+            return False
+        cw.on_key(key)
+
+        def export(_b):
+            if chat.turns:
+                hl.info(cw, _("Saved as %s") % export_txt(chat, config.export_dir()))
+
+        def delete(_b):
+            if hl.confirm(cw, _("Delete this conversation?")):
+                chat.turns, chat.draft = [], ""
+                store.delete(chat.id)
+                cw.destroy()
+        m = hl.AppMenu()
+        m.add(_("Export as text"), export)
+        m.add(_("Delete conversation"), delete)
+        cw.set_menu(m)
+
+        def closed(_w):
+            if st["reply"]:
+                st["reply"].cancel()
+                chat.draft = v["asked"] or ""                # the question that had no answer goes back to the draft
+                st["reply"] = None
+            else:
+                chat.draft = inp.get_text()
+            store.save(chat)
+            st["open"] = None
+            fill_list()
+        cw.connect("destroy", closed)
+        cw.show()
+        tv_end(view)
+
+    def finish_reply():
+        r, v = st["reply"], st["open"]
+        st["reply"] = None
+        if not v:
+            return
+        chat = v["chat"]
+        v["send"].set_title(_("Send"))
+        if r.cancelled or r.error:
+            chat.draft = r.question
+            v["inp"].set_text(r.question)
+            v["view"].set_text(transcript(chat))
+            v["note"].set_text(_("Cancelled. The question is back in the box.") if r.cancelled else r.error)
+        else:
+            chat.turns.append({"q": r.question, "a": r.text, "truncated": r.truncated, "model": v.get("profile", "")})
+            chat.draft = ""
+            v["view"].set_text(transcript(chat))
+            v["note"].set_text(_("The answer was cut by the length limit (Menu → Answer length).") if r.truncated else "")
+            v["win"].set_title(chat.title)
+        tv_end(v["view"])
+        store.save(chat)
+
+    def tick():
+        r, v = st["reply"], st["open"]
+        if r:
+            new, done = r.poll()
+            if new and v:
+                tv_append(v["view"], new)
+                v["note"].set_text("")
+            if done:
+                finish_reply()
+        return True
+
+    def new_chat(_b=None):
+        open_chat(Chat())
+
+    def tapped(_w):
+        k = lview._current
+        if k is not None and 0 <= k < len(st["chats"]):
+            open_chat(st["chats"][k])
+
+    menu = hl.AppMenu()
+    menu.add(_("Model"), lambda b: choose_profile())
+    menu.add(_("Edit the profile"), lambda b: edit_profile())
+    menu.add(_("Delete the profile"), lambda b: delete_profile())
+    menu.add(_("Answer length"), lambda b: choose_length())
+    menu.add(_("Plain text answers"), lambda b: toggle_plain())
+    menu.add(_("About"), lambda b: hl.info(win, ABOUT % (__version__, config.data_dir())))
+    menu.add(_("Quit"), lambda b: hl.quit())
+    win.set_menu(menu)
+    b_new.connect("clicked", new_chat)
+    b_model.connect("clicked", lambda b: choose_profile())
+    lview.connect("row-activated", tapped)
+    win.connect("destroy", lambda w: st["reply"] and st["reply"].cancel())
+
+    hl.timeout(200, tick)
+    fill_list()
+    show_model()
+    win.show()
+    if not cfg["profiles"]:
+        hl.timeout(300, lambda: add_profile() or False)
+    demo = os.environ.get("LLM_DEMO", "")                   # for the emulator: LLM_DEMO=chat opens a chat, LLM_DEMO="ask:text" asks it as well
+    if demo.startswith(("chat", "ask:")):
+        def demo_ask():
+            new_chat()
+            if demo.startswith("ask:") and st["open"]:
+                st["open"]["inp"].set_text(demo[4:])
+                st["open"]["do_send"]()
+            return False
+        hl.timeout(400, demo_ask)
+    if os.environ.get("LLM_TIMEOUT"):
+        hl.timeout(int(os.environ["LLM_TIMEOUT"]) * 1000, lambda: hl.quit() or False)
+    hl.main()
+
+
+if __name__ == "__main__":
+    main()
