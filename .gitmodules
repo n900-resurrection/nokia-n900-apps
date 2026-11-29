@@ -85,3 +85,6 @@
 [submodule "apps/abs-client"]
 	path = apps/abs-client
 	url = https://github.com/n900-resurrection/abs-client.git
+[submodule "apps/llm-chat"]
+	path = apps/llm-chat
+	url = https://github.com/n900-resurrection/llm-chat.git
