@@ -130,6 +130,13 @@ debpack_build() {
     done
     export SOURCE_DATE_EPOCH="${DEBPACK_EPOCH:-1767225600}"          # 2026-01-01 00:00:00 UTC
     find "$STAGE" -exec touch -h -d "@$SOURCE_DATE_EPOCH" {} +
+    # PY_CONTENT_MTIME=1 (Python packages): every .py gets a date that depends on its content (still reproducible; earlier than SOURCE_DATE_EPOCH, because dpkg-deb clamps later dates to it). Python decides whether a cached .pyc is
+    # still good by the date and the size of the source; with one fixed date a change that keeps the size (0.6.1 -> 0.7.0) left the old .pyc in use on the phone.
+    if [ -n "${PY_CONTENT_MTIME:-}" ]; then
+        find "$STAGE" -type f -name '*.py' -print0 | while IFS= read -r -d '' pyf; do
+            touch -h -d "@$((SOURCE_DATE_EPOCH - $(cksum < "$pyf" | cut -d' ' -f1) % 31536000))" "$pyf"
+        done
+    fi
     mkdir -p "$(dirname "$deb")"
     # gzip: the old dpkg on Maemo 5 (1.14) does not know xz. --root-owner-group: files belong to root:root.
     dpkg-deb --root-owner-group -Zgzip --build "$STAGE" "$deb"
