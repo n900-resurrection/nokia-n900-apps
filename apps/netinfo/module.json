@@ -1,0 +1,16 @@
+{
+  "title": "Network info",
+  "type": "action",
+  "requires": [
+    "/usr/bin/netinfo"
+  ],
+  "run": "/usr/bin/netinfo --public",
+  "timeout": 30,
+  "deed": "netinfo_run",
+  "deeds": {
+    "netinfo_run": {
+      "group": "modules",
+      "xp": 1
+    }
+  }
+}

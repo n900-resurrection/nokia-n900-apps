@@ -1,0 +1,141 @@
+#!/opt/python3/bin/python3
+"""netinfo: the network of the phone on one screen: addresses, gateway, DNS servers, Wi-Fi network and signal, and (only with --public) the address
+under which the internet sees you. It only reads; the Wi-Fi key is never read into the output."""
+import argparse
+import re
+import socket
+import struct
+import subprocess
+import sys
+
+PUBLIC_URL = "https://api.ipify.org"      # answers with the address of the caller as plain text
+SKIP = ("lo", "wmaster0", "phonet0", "usb0pn")
+
+
+def run(cmd):
+    try:
+        return subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=10).stdout
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+def read(path):
+    try:
+        with open(path) as f:
+            return f.read()
+    except OSError:
+        return ""
+
+
+def parse_addresses(text):
+    """`ip addr` -> [(interface, "address/prefix")] of the IPv4 addresses, without the loopback."""
+    out, iface = [], None
+    for line in text.splitlines():
+        m = re.match(r"\d+:\s+([^:@]+)", line)
+        if m:
+            iface = m.group(1)
+            continue
+        m = re.match(r"\s+inet (\S+)", line)
+        if m and iface and iface not in SKIP:
+            out.append((iface, m.group(1)))
+    return out
+
+
+def parse_gateway(route):
+    """/proc/net/route -> (gateway, interface) of the default route, or None. The addresses there are hexadecimal in the byte order of the machine."""
+    for line in route.splitlines()[1:]:
+        f = line.split()
+        if len(f) > 7 and f[1] == "00000000" and f[7] == "00000000" and int(f[3], 16) & 2:
+            return socket.inet_ntoa(struct.pack("<I", int(f[2], 16))), f[0]
+    return None
+
+
+def parse_dns(text):
+    return re.findall(r"^\s*nameserver\s+(\S+)", text, re.M)
+
+
+def dns_servers(iface, root=""):
+    """The servers of the network. The phone runs its own dnsmasq on 127.0.0.1 and keeps what the network said in /var/run/resolv.conf.<interface>."""
+    if iface:
+        servers = parse_dns(read("%s/var/run/resolv.conf.%s" % (root, iface)))
+        if servers:
+            return servers
+    return parse_dns(read(root + "/etc/resolv.conf"))
+
+
+def channel(mhz):
+    if mhz == 2484:
+        return 14
+    return (mhz - 2407) // 5 if 2412 <= mhz <= 2472 else None
+
+
+def parse_wifi(text):
+    """`iwconfig wlan0` -> the interesting fields. The line with the key is not looked at."""
+    info = {}
+    m = re.search(r'ESSID:"([^"]*)"', text)
+    if m and m.group(1):
+        info["network"] = m.group(1)
+    m = re.search(r"Frequency:([\d.]+) GHz", text)
+    if m:
+        info["channel"] = channel(int(round(float(m.group(1)) * 1000)))
+    for key, pattern in (("signal", r"Signal level[:=](-?\d+) dBm"), ("noise", r"Noise level[:=](-?\d+) dBm"),
+                         ("quality", r"Link Quality[:=](\d+/\d+)"), ("rate", r"Bit Rate[:=]([\d.]+ \S+/s)")):
+        m = re.search(pattern, text)
+        if m:
+            info[key] = m.group(1)
+    return info
+
+
+def public_address():
+    from urllib.request import urlopen
+    try:
+        with urlopen(PUBLIC_URL, timeout=10) as r:
+            return r.read(64).decode("ascii", "replace").strip()
+    except OSError:
+        return None
+
+
+def report(addresses, gateway, dns, wifi, public=False):
+    lines = []
+    if not addresses:
+        lines.append("no network")
+    for iface, address in addresses:
+        lines.append("%s %s" % (iface, address))
+    if gateway:
+        lines.append("gateway %s" % gateway[0])
+    for server in dns:
+        lines.append("dns %s" % server)
+    if wifi.get("network"):
+        lines.append("wifi %s" % wifi["network"])
+        radio = []
+        if wifi.get("channel"):
+            radio.append("ch %d" % wifi["channel"])
+        if wifi.get("signal"):
+            radio.append("%s dBm" % wifi["signal"])
+        if radio:
+            lines.append("  " + ", ".join(radio))
+        if wifi.get("quality"):
+            lines.append("  quality %s" % wifi["quality"])
+        if wifi.get("rate"):
+            lines.append("  rate %s" % wifi["rate"])
+    if public is not False:
+        lines.append("public %s" % (public or "not reachable"))
+    return lines
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(prog="netinfo", description="The network of the phone on one screen.")
+    ap.add_argument("--public", action="store_true", help="also ask %s for the address the internet sees" % PUBLIC_URL)
+    ap.add_argument("--version", action="version", version="netinfo 0.1.0")
+    args = ap.parse_args(argv)
+    addresses = parse_addresses(run(["/bin/ip", "addr"]))
+    gateway = parse_gateway(read("/proc/net/route"))
+    iface = gateway[1] if gateway else (addresses[0][0] if addresses else None)
+    wifi = parse_wifi(run(["/sbin/iwconfig", "wlan0"]))
+    public = public_address() if args.public else False
+    print("\n".join(report(addresses, gateway, dns_servers(iface), wifi, public)))
+    return 0 if addresses else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
