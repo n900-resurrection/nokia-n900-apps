@@ -33,8 +33,8 @@ rm -f "$STAGE"/opt/openssh/etc/ssh_host_* 2>/dev/null || true
 # there is no sshd_config, and a file of the package would be there already
 rm -f "$STAGE/opt/openssh/etc/sshd_config"
 # Pruned to keep the package small (each program carries its own static OpenSSL): no host-based authentication, PKCS#11 and FIDO helpers
-# (FIDO is not built at all), no ssh-keyscan.
-rm -f "$STAGE"/opt/openssh/libexec/{ssh-keysign,ssh-pkcs11-helper,ssh-sk-helper} "$STAGE/opt/openssh/bin/ssh-keyscan"
+# (FIDO is not built at all).
+rm -f "$STAGE"/opt/openssh/libexec/{ssh-keysign,ssh-pkcs11-helper,ssh-sk-helper}
 for c in ssh scp sftp ssh-keygen; do ln -s "../../opt/openssh/bin/$c" "$STAGE/usr/bin/$c-modern"; done
 
 # openssh-switch: the move of the server to port 22 with a safety timer (see the script)
@@ -74,7 +74,7 @@ fi
 
 if [ "$REPLACING" = 1 ]; then
     mkdir -p "$STAGE/etc/event.d" "$STAGE/etc/init.d" "$STAGE/usr/sbin" "$STAGE/usr/lib/openssh"
-    for c in ssh scp sftp ssh-keygen ssh-add ssh-agent; do ln -sf "../../opt/openssh/bin/$c" "$STAGE/usr/bin/$c"; done
+    for c in ssh scp sftp ssh-keygen ssh-add ssh-agent ssh-keyscan ssh-copy-id; do ln -sf "../../opt/openssh/bin/$c" "$STAGE/usr/bin/$c"; done
     ln -s ssh "$STAGE/usr/bin/slogin"
     ln -s ../../opt/openssh/sbin/sshd "$STAGE/usr/sbin/sshd"
     ln -s ../../../opt/openssh/libexec/sftp-server "$STAGE/usr/lib/openssh/sftp-server"
@@ -184,8 +184,8 @@ if [ "$REPLACING" = 1 ]; then
     SHORT_DESC="OpenSSH $VERSION client and server (modern ciphers, OpenSSL 3), replaces the system OpenSSH 5.1"
     LONG_DESC="OpenSSH $VERSION portable for Maemo 5 with a private static OpenSSL 3 and zlib, installed in /opt/openssh. It REPLACES the system OpenSSH 5.1 (openssh-client, openssh-server, openssh-common are removed when it is installed).
 Install it only after the server was tried with openssh-switch (trial, then confirm): it needs your public key in /home/user/.ssh/authorized_keys or /root/.ssh/authorized_keys, because passwords are refused.
-Client: ssh, scp, sftp, ssh-keygen, ssh-add, ssh-agent (ed25519 keys, modern key exchange, works with current servers). Server: the upstart job sshd on port 22, keys only, root only with a key (see /opt/openssh/etc/sshd_config).
-The sandbox of sshd is the rlimit one (the 2.6.28 kernel has no seccomp filter); not included: ssh-keyscan, ssh-copy-id."
+Client: ssh, scp, sftp, ssh-keygen, ssh-add, ssh-agent, ssh-keyscan, ssh-copy-id (ed25519 keys, modern key exchange, works with current servers). Server: the upstart job sshd on port 22, keys only, root only with a key (see /opt/openssh/etc/sshd_config).
+The sandbox of sshd is the rlimit one (the 2.6.28 kernel has no seccomp filter)."
 else
     SHORT_DESC="OpenSSH $VERSION client and server (modern ciphers, OpenSSL 3), alongside the system one"
     LONG_DESC="OpenSSH $VERSION portable for Maemo 5 with a private static OpenSSL 3 and zlib, installed in /opt/openssh. The system OpenSSH 5.1 stays as it is.

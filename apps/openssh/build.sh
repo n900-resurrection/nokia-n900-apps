@@ -48,6 +48,8 @@ sed -i 's/struct rlimit rl_zero;/struct rlimit rl_zero, rl_one;/; s/\(rl_zero.rl
 make -j"$(nproc)" > "$OUT/make.log" 2>&1 || { grep -E 'error|Error' "$OUT/make.log" | head -20; tail -15 "$OUT/make.log"; exit 1; }
 # install-nokeys: no host keys are generated at build time (the package postinst creates them on the phone)
 make install-nokeys DESTDIR="$OUT/root" STRIP_OPT= >> "$OUT/make.log" 2>&1 || { tail -20 "$OUT/make.log"; exit 1; }
+# ssh-copy-id is a shell script in contrib/ that make install leaves out
+install -m 755 contrib/ssh-copy-id "$OUT/root/opt/openssh/bin/ssh-copy-id"
 for b in "$OUT"/root/opt/openssh/bin/* "$OUT"/root/opt/openssh/sbin/* "$OUT"/root/opt/openssh/libexec/*; do
     [ -f "$b" ] && [ ! -L "$b" ] && arm-linux-gnueabi-strip "$b" || true
 done

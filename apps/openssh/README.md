@@ -11,7 +11,7 @@ Build: `make -C apps/openssh build deb` (Workshop). The build patches the rlimit
 | `1maemo5` | **parallel** | everything in `/opt/openssh`, the system OpenSSH is not touched. Client as `ssh-modern`, `scp-modern`, `sftp-modern`, `ssh-keygen-modern`. The server is not started (by hand: `/opt/openssh/sbin/sshd`, port **2222**). Brings `openssh-switch`. |
 | `1maemo7` | **replacing** | the same files, and it takes the place of `openssh-client`, `openssh-server` and `openssh-common` (`Provides`, `Replaces`, `Conflicts`: dpkg **removes the old packages** when it installs this one). `/usr/bin/ssh` and the others are links into `/opt/openssh`, the upstart job `/etc/event.d/sshd` starts the new server on port **22** (and starts it again when it dies), `/etc/init.d/ssh` stays for the SSH switch of gothi (`start`/`stop` go through the job). |
 
-The kind is chosen by the number of the revision (`package.sh`): `make deb REV=1maemo7` builds the replacing one. Not included in either: `ssh-keyscan`, `ssh-copy-id`, `ssh-keysign`.
+The kind is chosen by the number of the revision (`package.sh`): `make deb REV=1maemo8` (the default) builds the replacing one. From `1maemo8` both kinds contain `ssh-keyscan` and `ssh-copy-id` (the replacing one also links them to `/usr/bin`). Not included: `ssh-keysign`.
 
 ## Moving from the old server to the new one
 

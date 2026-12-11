@@ -4,7 +4,7 @@
 HERE=$(cd "$(dirname "$0")" && pwd)
 DEB=${DEB_DIR:-$HERE/../../../build/deb}
 PAR=$DEB/openssh_10.6p2-1maemo5_armel.deb
-REP=$DEB/openssh_10.6p2-1maemo${REP_REV:-7}_armel.deb
+REP=$DEB/openssh_10.6p2-1maemo${REP_REV:-8}_armel.deb
 pass=0; failed=0
 T=$(mktemp -d); trap 'pkill -f "$T" 2>/dev/null; rm -rf "$T"' EXIT
 ok()  { pass=$((pass + 1)); echo "ok    $1"; }
@@ -29,8 +29,10 @@ check "no sshd_config in the package itself"        '[ ! -e "$T/par/opt/openssh/
 check "no host keys in the package"                 '! ls "$T/par"/opt/openssh/etc/ssh_host_* >/dev/null 2>&1'
 for s in postinst prerm postrm; do check "parallel $s is valid sh" 'sh -n "$T/par/DEBIAN/$s"'; done
 
-echo "== replacing kind (1maemo6)"
-check "version has the epoch"                       '[ "$(ctl $REP Version)" = "1:10.6p2-1maemo${REP_REV:-7}" ]'
+echo "== replacing kind (1maemo8)"
+check "ssh-keyscan and ssh-copy-id are in it"      'dpkg-deb -c $REP | grep -q "opt/openssh/bin/ssh-keyscan" && dpkg-deb -c $REP | grep -q "opt/openssh/bin/ssh-copy-id"'
+check "and linked into /usr/bin"                   'dpkg-deb -c $REP | grep -q "usr/bin/ssh-keyscan -> " && dpkg-deb -c $REP | grep -q "usr/bin/ssh-copy-id -> "'
+check "version has the epoch"                       '[ "$(ctl $REP Version)" = "1:10.6p2-1maemo${REP_REV:-8}" ]'
 for f in Provides Conflicts Replaces; do check "$f the three old packages" '[ "$(ctl $REP '$f')" = "openssh-client, openssh-server, openssh-common" ]'; done
 check "it is not a dependency of itself"            '! ctl $REP Depends | grep -q openssh'
 check "the clients are links into /opt/openssh"     'for c in ssh scp sftp ssh-keygen ssh-add ssh-agent; do [ "$(readlink "$T/rep/usr/bin/$c")" = "../../opt/openssh/bin/$c" ] || exit 1; done'

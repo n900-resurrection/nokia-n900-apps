@@ -5,7 +5,7 @@ override APP     := openssh
 VERSION ?= 10.6p2
 # EPOCH 1: Extras has this name with the epoch 1 (1:5.1p1); without it that older package would count as the newer one
 EPOCH   ?= 1
-REV     ?= 1maemo7
+REV     ?= 1maemo8
 DEPS    := openssl
 RUN_CMD := /opt/openssh/bin/ssh -V
 include ../../mk/app.mk
