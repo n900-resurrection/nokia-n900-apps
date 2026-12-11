@@ -88,3 +88,6 @@
 [submodule "apps/llm-chat"]
 	path = apps/llm-chat
 	url = https://github.com/n900-resurrection/llm-chat.git
+[submodule "apps/gothi-wardrive"]
+	path = apps/gothi-wardrive
+	url = https://github.com/n900-resurrection/gothi-wardrive.git
