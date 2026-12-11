@@ -1,0 +1,17 @@
+{
+  "title": "Route (mtr)",
+  "type": "ask",
+  "requires": [
+    "/usr/bin/mtr"
+  ],
+  "run": "/opt/python3/bin/python3 /opt/gothi-net/net.py route",
+  "hint": "1.1.1.1",
+  "timeout": 70,
+  "deed": "net_route",
+  "deeds": {
+    "net_route": {
+      "group": "modules",
+      "xp": 1
+    }
+  }
+}

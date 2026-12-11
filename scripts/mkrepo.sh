@@ -5,7 +5,7 @@
 #   n900-repository/pool/main/<package>/<package>_<version>_armel.deb   (one directory per package, all its versions together; only .deb files)
 #   n900-repository/dists/fremantle/main/binary-armel/Packages, Packages.gz
 #   n900-repository/dists/fremantle/Release   (MD5Sum, SHA1 and SHA256: the apt 0.7 of the phone verifies only MD5/SHA1)
-# The old apt of Fremantle reads only Packages.gz (no xz) and no InRelease; signing (Release.gpg) is in TODO.md.
+# The old apt of Fremantle reads only Packages.gz (no xz) and no InRelease; the signature Release.gpg is added afterwards on the host (make repo, scripts/repo-key.py).
 # pool/ is kept: the given .deb files are added to it (a file of the same name is replaced), so older versions of every package stay in
 # the repository for downgrades (apt-get install pkg=version). Only dists/ is regenerated, from everything in pool/ (dpkg-scanpackages -m lists all
 # versions; apt installs the highest). Nothing is pruned for now; to drop a package or an old version, delete its file from pool/main by hand.

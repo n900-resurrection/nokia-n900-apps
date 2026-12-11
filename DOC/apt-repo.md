@@ -24,6 +24,18 @@ deb http://ADDRESS fremantle main
 then `apt-get update` and `apt-get install quickjs`. The Application Manager lists the packages too. Verified on 2026-11-06 with the
 repository served by `python3 -m http.server` from the PC (`apt-get update`, `apt-cache policy`, `apt-get install --force-yes camel-lite-ssl3`).
 
+## Signing
+
+`make repo` signs `dists/fremantle/Release` (`Release.gpg`, detached, SHA256) on the host with `scripts/repo-key.py`; when there is no key yet it makes one
+(RSA 3072, 10 years, `N900 Resurrection repository`, no e-mail). The private key is in `~/.local/share/n900-repository/gnupg`, outside git, its
+passphrase in the keyring of the desktop. Back both up once: `make repo-key-backup FILE=~/n900-repository-key.asc`, put the file and the passphrase into
+a password manager, delete the file. Without the backup a lost disk means a new key and a new keyring package on every phone.
+
+The public key is the package `n900-repository-keyring`. The first time it is installed without verification (`apt-get --force-yes install
+n900-repository-keyring`). Tried with the apt 0.7.20 of the phone on a copy of the repository: with the key a signed list is accepted, a changed one is
+refused (`BADSIG`), an unsigned one is only ignored as before; without the key apt warns `NO_PUBKEY` and still loads the list. Limit: this apt checks
+only the MD5/SHA1 sums that `Release` lists.
+
 ## Known limits
 - **Install with `apt-get` in a terminal, not with the Application Manager.** On the phone the Application Manager hangs (2026-11-07) while refreshing the
   lists and while preparing an installation ("Preparing installation, please wait", `apt-worker` idle, dpkg lock held, nothing installed). `apt-get update && apt-get upgrade`

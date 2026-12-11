@@ -10,7 +10,7 @@ include devkit/mk/devkit.mk
 # ACTION selects another target of the application: make curl ACTION=deb. Descriptions: variables below, or a default.
 APPS := $(sort $(notdir $(patsubst %/,%,$(dir $(wildcard apps/*/Makefile)))))
 ACTION ?= build
-TARGETS := help $(DEVKIT_TARGETS) $(APPS) debs repo external updates test qemu-smoke qemu-test hildon-test push screenshots distclean
+TARGETS := help $(DEVKIT_TARGETS) $(APPS) debs repo repo-key repo-key-backup external updates test qemu-smoke qemu-test hildon-test push screenshots distclean
 .PHONY: $(TARGETS)
 
 define APP_RULE
@@ -31,10 +31,24 @@ DEBAPPS := $(foreach a,$(or $(APP),$(filter-out $(MANUALAPPS),$(APPS))),$(if $(w
 DEBS := Build the .deb packages of all apps (APP="a b" selects; up to date ones are skipped; INSTALL=1 installs too)
 REPO := Build the apt repository in ./n900-repository from the current .deb of every app (runs make debs first; see DOC/apt-repo.md)
 MANDOC_VERSION := 1.14.6
-repo: debs manlint | ws-ready
+repo: repo-key debs manlint | ws-ready
 	@printf '\n$(BOLD)== repository$(RESET)\n'
 	@EXT=$$(python3 -I scripts/external-fetch.py) || exit 1; \
 	$(INSIDE) env C_BOLD='$(BOLD)' C_GREEN='$(GREEN)' C_CYAN='$(CYAN)' C_YELLOW='$(YELLOW)' C_PURPLE='$(PURPLE)' C_RESET='$(RESET)' /project/scripts/mkrepo.sh $(foreach a,$(DEBAPPS),build/deb/$(shell $(MAKE) --no-print-directory -s -C apps/$(a) debfile)) $$EXT
+	@# signed on the host: the private key never enters the Workshop. mkrepo.sh removes dists/ first, so a stale signature cannot stay
+	@python3 -I scripts/repo-key.py sign $(ROOT)/n900-repository/dists/fremantle
+
+# The signing key of the repository (scripts/repo-key.py): the private part is outside git (~/.local/share/n900-repository), its passphrase in the
+# keyring of the desktop; the public part goes into the package n900-repository-keyring. `make repo` makes the key when there is none.
+REPO-KEY := Make the signing key of the apt repository (only when there is none) and write its public part into the keyring package
+repo-key:
+	@python3 -I scripts/repo-key.py create
+
+REPO-KEY-BACKUP := Write the private key to FILE=... and show the passphrase, for a password manager
+repo-key-backup:
+	@test -n "$(FILE)" || { printf 'usage: make repo-key-backup FILE=~/n900-repository-key.asc\n'; exit 1; }
+	@python3 -I scripts/repo-key.py backup "$(FILE)"
+	@printf 'passphrase: '; python3 -I scripts/repo-key.py passphrase
 
 # The packages of other authors (scripts/external.conf): downloaded from their GitHub releases, the SHA-256 and the control fields are checked (make repo does it too).
 EXTERNAL := Fetch and check the packages of other authors listed in scripts/external.conf (into build/external/)

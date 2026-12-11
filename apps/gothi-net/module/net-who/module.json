@@ -1,0 +1,16 @@
+{
+  "title": "Who is on the net",
+  "type": "action",
+  "requires": [
+    "/opt/arp-scan/bin/arp-scan"
+  ],
+  "run": "/opt/python3/bin/python3 /opt/gothi-net/net.py who",
+  "timeout": 70,
+  "deed": "net_who",
+  "deeds": {
+    "net_who": {
+      "group": "modules",
+      "xp": 2
+    }
+  }
+}

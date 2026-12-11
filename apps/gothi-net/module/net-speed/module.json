@@ -1,0 +1,17 @@
+{
+  "title": "Speed test (iperf3)",
+  "type": "ask",
+  "requires": [
+    "/usr/bin/iperf3"
+  ],
+  "run": "/opt/python3/bin/python3 /opt/gothi-net/net.py speed",
+  "hint": "address of iperf3 -s",
+  "timeout": 50,
+  "deed": "net_speed",
+  "deeds": {
+    "net_speed": {
+      "group": "modules",
+      "xp": 2
+    }
+  }
+}
