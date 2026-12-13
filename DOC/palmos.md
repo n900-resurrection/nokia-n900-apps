@@ -41,7 +41,7 @@ Open:
 - The debug build also ended once with a segmentation fault (in about 25 s), so the crash is intermittent and not only a matter of optimisation.
 - The Preferences window has no close button in its Date & Time panel and the N900 has no Home key, so a Ctrl + H shortcut was added to `liblsdl2.c` (works; Ctrl + Backspace is taken by the Maemo task switcher).
 - Memory: one instance takes a large part of the 245 MB of RAM (PumpkinOS reserves a 64 MB heap of its own). Two instances at once made the phone freeze.
-- A package with a menu icon is in [apps/pumpkinos](../apps/pumpkinos/README.md) (experimental, not in the apt repository).
+- A package with a menu icon is in [apps/pumpkinos](../apps/pumpkinos/README.md) (experimental); it is in the apt repository, as is `palmdb`.
 
 ### Portrait layout with the Graffiti area
 

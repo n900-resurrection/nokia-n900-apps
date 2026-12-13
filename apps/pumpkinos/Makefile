@@ -1,6 +1,5 @@
 # PumpkinOS (a re-implementation of Palm OS) for the N900, built from our fork. Targets and conventions: ../../mk/app.mk
-# Experimental (random crashes), so `make debs` / `make repo` skip it until it is stable: make -C apps/pumpkinos deb
-MANUAL := 1
+# Experimental: slow on the N900 and some Palm applications do not run.
 override APP := pumpkinos
 VERSION ?= 0.1.0
 REV     ?= 1maemo2
