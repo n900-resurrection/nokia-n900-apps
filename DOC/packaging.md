@@ -1,185 +1,185 @@
-# Balíčky pro Maemo 5: struktura repa, závislosti, .deb a hostování
+# Packages for Maemo 5: repository layout, dependencies, .deb and hosting
 
-Stav k 2026-11-04. Obecný kontext je v [../README.md](../README.md). Návrh, ne hotová implementace,
-pokud není řečeno jinak. Co je ověřené, je označeno **ověřeno**.
+State as of 2026-11-04. The general context is in [../README.md](../README.md). A proposal, not a finished implementation,
+unless said otherwise. What is verified is marked **verified**.
 
-## 1. Zjištění z prvního reálného backportu (WordGrinder 0.8)
+## 1. Findings from the first real backport (WordGrinder 0.8)
 
-**Ověřeno:** [../apps/wordgrinder/build.sh](../apps/wordgrinder/build.sh) postaví WordGrinder 0.8 od nuly,
-binárka (681 kB po stripu) běží na N900 (`--help`, převod txt → html). Co bylo potřeba:
+**Verified:** [../apps/wordgrinder/build.sh](../apps/wordgrinder/build.sh) builds WordGrinder 0.8 from scratch,
+the binary (681 kB stripped) runs on the N900 (`--help`, conversion txt → html). What was needed:
 
-| Problém | Řešení |
+| Problem | Solution |
 |---|---|
-| Upstream `Makefile` staví pomocnou Lua cílovým `$(CC)` | hostitelská Lua zvlášť, předaná přes `LUA_INTERPRETER` |
-| `symbol stat64 is already defined` (hlavičky glibc 2.5 + gnu99) | `-fgnu89-inline` ve wrapperu `scripts/maemo-gcc` |
-| `get_wch` nenalezeno | širokoznaková hlavička je v `usr/include/ncursesw/` |
-| `cannot open libm.so` | absolutní symlinky ve sysrootu → `fetch_sysroot.py` je přepíše na relativní |
-| `strip: Unable to recognise the format` | `WANT_STRIPPED_BINARIES=no`, strip přes `arm-linux-gnueabi-strip` |
-| **Telefon nemá `libncursesw.so.5`** (jen libc, libm, libz) | ncursesw **staticky** (`libncursesw.a` je v sysrootu) |
+| The upstream `Makefile` builds a helper Lua with the target `$(CC)` | a separate host Lua, passed through `LUA_INTERPRETER` |
+| `symbol stat64 is already defined` (headers of glibc 2.5 + gnu99) | `-fgnu89-inline` in the wrapper `scripts/maemo-gcc` |
+| `get_wch` not found | the wide character header is in `usr/include/ncursesw/` |
+| `cannot open libm.so` | absolute symlinks in the sysroot → `fetch_sysroot.py` rewrites them to relative ones |
+| `strip: Unable to recognise the format` | `WANT_STRIPPED_BINARIES=no`, strip with `arm-linux-gnueabi-strip` |
+| **The phone has no `libncursesw.so.5`** (only libc, libm, libz) | ncursesw **static** (`libncursesw.a` is in the sysroot) |
 
-Poučení: sysroot (Fremantle SDK) neznamená, že tytéž knihovny jsou na zařízení. SDK je vývojová sada,
-telefon má jen běhové knihovny, a z nich ne všechny.
+The lesson: the sysroot (Fremantle SDK) does not mean the same libraries are on the device. The SDK is a development set,
+the phone has only the run time libraries, and not all of them.
 
-## 2. Návrh struktury repozitáře
+## 2. Proposed layout of the repository
 
 ```
 N900/
-├── apps/<aplikace>/       # jedna složka = jedna aplikace
-│   ├── build.sh           # sestavení (upstream tag, vlastní kroky) – spouští se ve Workshopu
-│   ├── patches/           # záplaty proti upstreamu (pokud jsou)
-│   ├── debian/            # metadata pro .deb (control, postinst, ikona…) – později
-│   └── README.md          # co to je, verze, co se muselo řešit
-├── src/                   # vlastní zdrojáky podle jazyka: c/, go/, python3/, rust/ (hello.c ve c/hello)
-├── scripts/               # společné: maemo-gcc, fetch_sysroot.py, (později) mkdeb.sh
-├── DOC/                   # poznámky a rozbory
-├── repo/                  # APT repozitář pro naše balíčky (v .gitignore, generované)
-├── build/                 # upstream zdrojáky, objekty, výstupy (v .gitignore)
-└── sysroot/ downloads/    # obnovitelné skriptem (v .gitignore)
+├── apps/<application>/    # one folder = one application
+│   ├── build.sh           # the build (upstream tag, own steps), run in the Workshop
+│   ├── patches/           # patches against upstream (if any)
+│   ├── debian/            # metadata for the .deb (control, postinst, icon…), later
+│   └── README.md          # what it is, the version, what had to be solved
+├── src/                   # own sources by language: c/, go/, python3/, rust/ (hello.c in c/hello)
+├── scripts/               # shared: maemo-gcc, fetch_sysroot.py, (later) mkdeb.sh
+├── DOC/                   # notes and analyses
+├── repo/                  # the APT repository of our packages (in .gitignore, generated)
+├── build/                 # upstream sources, objects, outputs (in .gitignore)
+└── sysroot/ downloads/    # restorable by a script (in .gitignore)
 ```
 
-- Upstream zdrojáky **nekopírovat do repa**: `build.sh` je stáhne podle tagu. Do gitu patří jen
-  `build.sh` a `patches/`. Je to malé a dohledatelné.
-- Verze balíčku = verze upstreamu + náš suffix, např. `0.8-1maemo1` (aby se rozlišily od případných
-  balíčků z Extras).
-- Společné (flagy kompilátoru, sysroot) jen v `scripts/`, ne v každé aplikaci zvlášť.
-- Dokud je repo bez gitu, strukturu lze měnit zdarma. Doporučuju `git init` před dalšími aplikacemi.
+- **Do not copy** upstream sources into the repository: `build.sh` downloads them by tag. Only
+  `build.sh` and `patches/` belong in git. It is small and traceable.
+- Version of the package = upstream version + our suffix, for example `0.8-1maemo1` (to tell it from
+  possible packages of Extras).
+- Shared things (compiler flags, sysroot) only in `scripts/`, not in every application.
+- While the repository has no git, the layout can be changed for free. I recommend `git init` before more applications.
 
-## 3. Na čem si můžeme dovolit záviset (sdílené knihovny)
+## 3. What we can afford to depend on (shared libraries)
 
-Pravidlo: **závislost na systému jen tam, kde je knihovna součástí Maemo 5 a nemění se.**
-Všechno ostatní do binárky nebo do soukromé složky aplikace.
+The rule: **depend on the system only where the library is part of Maemo 5 and does not change.**
+Everything else goes into the binary or into a private folder of the application.
 
-| Kategorie | Příklad | Přístup |
+| Category | Example | Approach |
 |---|---|---|
-| Základ systému | `libc6` (2.5), `libm`, `libpthread`, `libdl` | závislost, ale **nejvyšší symbol `GLIBC_2.4`/2.5** hlídat skriptem |
-| Běžně přítomné knihovny | `libz1`, `libssl0.9.8`, GTK2/Hildon/glib na zařízeních s UI | závislost, **ověřit na telefonu** (`ldd`, `dpkg -l`) |
-| Chybí na zařízení | `libncursesw5` | statické linkování (`-Bstatic`), jako u WordGrinderu |
-| Novější než systém | OpenSSL ≥ 1.1, novější libstdc++ | staticky, nebo soukromá kopie v `/opt/<app>/lib` s `RPATH=$ORIGIN/../lib` |
-| Knihovny vlastní aplikace | Lua, minizip… | přibalené upstreamem, nic nedělat |
+| Base of the system | `libc6` (2.5), `libm`, `libpthread`, `libdl` | a dependency, but **watch the highest symbol `GLIBC_2.4`/2.5** with a script |
+| Commonly present libraries | `libz1`, `libssl0.9.8`, GTK2/Hildon/glib on devices with a UI | a dependency, **verify on the phone** (`ldd`, `dpkg -l`) |
+| Missing on the device | `libncursesw5` | static linking (`-Bstatic`), as with WordGrinder |
+| Newer than the system | OpenSSL ≥ 1.1, a newer libstdc++ | static, or a private copy in `/opt/<app>/lib` with `RPATH=$ORIGIN/../lib` |
+| The application's own libraries | Lua, minizip… | bundled by upstream, do nothing |
 
-Co je skutečně nainstalované na testovacím N900 (`dpkg -l`, ověřeno 2026-11-04): `libc6 2.5.1`,
-`libstdc++6 4.2.1`, `libssl0.9.8 0.9.8n`, `libncurses5 5.7` (**bez w**), `libgtk2.0-0 2.14.7`, `libhildon1 2.2.23`,
-`libsdl1.2 1.2.13` (+ image, mixer), `libzip1`, `libzbar0`; zlib je k dispozici jako `libz.so.1`.
+What is really installed on the test N900 (`dpkg -l`, verified 2026-11-04): `libc6 2.5.1`,
+`libstdc++6 4.2.1`, `libssl0.9.8 0.9.8n`, `libncurses5 5.7` (**without w**), `libgtk2.0-0 2.14.7`, `libhildon1 2.2.23`,
+`libsdl1.2 1.2.13` (+ image, mixer), `libzip1`, `libzbar0`; zlib is available as `libz.so.1`.
 
-### ncurses: statická knihovna, nebo závislost? (rozhodnuto 2026-11-04)
+### ncurses: static library or dependency? (decided 2026-11-04)
 
-Telefon má jen `libncurses5` 5.7 (**bez** širokých znaků); `libncursesw` na něm není. SDK ji má (297 kB sdílená,
-487 kB statická), stejné verze 5.7. Naměřené dopady (po stripu):
+The phone has only `libncurses5` 5.7 (**without** wide characters); `libncursesw` is not on it. The SDK has it (297 kB shared,
+487 kB static), the same version 5.7. Measured effects (stripped):
 
-| Program | Potřebuje | Zvolené řešení | Velikost binárky |
+| Program | Needs | Chosen solution | Size of the binary |
 |---|---|---|---|
-| tty-clock, cmatrix | obyčejný ncurses | **dynamicky, `Depends: libncurses5 (>= 5.7)`** (systémová) | 18 kB, 14 kB |
-| cbonsai | široké znaky (`cchar_t`) | **staticky** ncursesw + panelw | 156 kB |
-| WordGrinder | široké znaky | **staticky** ncursesw | 681 kB (z toho asi 150 kB ncursesw) |
-| htop 3 | široké znaky (Unicode) | **staticky** ncursesw | 394 kB |
+| tty-clock, cmatrix | plain ncurses | **dynamic, `Depends: libncurses5 (>= 5.7)`** (the system one) | 18 kB, 14 kB |
+| cbonsai | wide characters (`cchar_t`) | **static** ncursesw + panelw | 156 kB |
+| WordGrinder | wide characters | **static** ncursesw | 681 kB (about 150 kB of it ncursesw) |
+| htop 3 | wide characters (Unicode) | **static** ncursesw | 394 kB |
 
-Pravidlo:
-1. Stačí-li obyčejný ncurses, **závislost na systémovém `libncurses5`**: je na každém telefonu, nic se
-   nehostuje a binárka je malá.
-2. Jsou-li potřeba široké znaky, **statický ncursesw** v binárce. Cena je asi 150 kB na program.
+The rule:
+1. If plain ncurses is enough, **depend on the system `libncurses5`**: it is on every phone, nothing is
+   hosted and the binary is small.
+2. If wide characters are needed, **static ncursesw** in the binary. The price is about 150 kB per program.
 
-Proč ne sdílený balíček `libncursesw5`: ušetřil by asi 150 kB × 4 programy ≈ 0,6 MB, ale vyžadoval by v našem
-repozitáři další balíček (přebraný z SDK repa, ncurses má volnou licenci), pořadí instalace a hlídání verzí.
-Při velikosti úložiště (1,2 GB volných na `/home`) to nestojí za složitost. Vrátit se k tomu má smysl, až
-bude vlastní repozitář a aplikací s ncursesw bude víc (řádově 10 a více).
+Why not a shared package `libncursesw5`: it would save about 150 kB × 4 programs ≈ 0.6 MB, but would need one more package in our
+repository (taken over from the SDK repository, ncurses has a free licence), an installation order and watching of versions.
+With the size of the storage (1.2 GB free on `/home`) it is not worth the complexity. It makes sense to come back to it when
+there is our own repository and more applications with ncursesw (in the order of 10 or more).
 
-Doporučení:
-- **Nikdy nenahrazovat systémové knihovny** (`libc`, `libstdc++6`, `libssl0.9.8`). Rozbilo by to Maemo.
-- Preferovat **statické linkování** pro cokoli, co není na zařízení garantované. Cena je velikost
-  (WordGrinder: +150 kB za ncursesw), přínos je žádné závislosti v `Depends`.
-- Soukromé sdílené knihovny jen když jich je víc aplikací, jinak statika.
-- Aplikace instalovat do **`/opt/<app>`**. Na telefonu je `/opt` bind mount z `/home/opt` (ext3, ~1,3 GB
-  volných), kdežto kořenový oddíl je malý. **Ověřeno** (`mount`, `df`). Do `/usr` jen malé wrappery/odkazy.
-- C++: `scripts/maemo-g++` (jako `maemo-gcc` pro C, v Workshopu): hlavičky a statická `libstdc++` z Ubuntu křížového g++ 13 (C++17 včetně `<filesystem>`, `<thread>`, `<regex>`; systémová je 4.2.1) proti glibc 2.5. **Ověřeno 2026-11-22 na `n900` (kernel 2.6.28) i v qemu-user**, binárky potřebují nejvýš `GLIBC_2.4`. Ubuntu `libstdc++.a` je ale postavená pro glibc 2.39 s 64bitovým `time_t`, proto `scripts/maemo-cxx-compat.{c,h}` doplňuje: symboly novější než glibc 2.5 (`secure_getenv`, `__isoc23_*`, `getentropy`, `arc4random`, `aligned_alloc`, `quick_exit`, `pthread_cond_clockwait`, `pthread_mutex_clocklock`, `timespec_get`), funkce `*l` pro `long double` (na ARM totéž co `double`, glibc 2.5 je nedeklaruje) a překlad 64bitového času: `__clock_gettime64`, `__nanosleep64`, `__gettimeofday64`, `__utimensat64`, `__fstat64_time64`, `__stat64_time64`, `__lstat64_time64`, `__fstatat64_time64` (struktura `stat` o 112 bajtech, rozložení změřené s hlavičkami Ubuntu). Test: `scripts/cxx-selftest.sh` (v Workshopu, `DEVICE=n900` ho spustí i na telefonu), zdroje v `maemo-toolchain/tests/cxx/`. **Wrappery `maemo-gcc`, `maemo-g++`, obě `maemo-*compat*`, `maemo-endian.h` a samotest jsou od 2026-11-22 v samostatném repu [maemo-toolchain](https://github.com/n900-resurrection/maemo-toolchain) (submodul `maemo-toolchain/`); `scripts/maemo-*` jsou na ně symbolické odkazy, takže cesty v `build.sh` zůstaly.** `MAEMO_DEPS` funguje stejně jako u `maemo-gcc`. **Nepokryto:** `<random>` s `random_device` (testováno), lokalizace `std::locale` jiná než „C“, `std::format` s časovými zónami, ostatní `*64` funkce, které zatím žádný program nepotřeboval (po přidání nového programu vyjdou jako `undefined reference` při linkování; přidat do shimu).
-- Kontrola v CI/skriptu: `readelf -d` (jen `NEEDED` z whitelistu) a `objdump -T | grep GLIBC` (max 2.5).
+Recommendations:
+- **Never replace system libraries** (`libc`, `libstdc++6`, `libssl0.9.8`). It would break Maemo.
+- Prefer **static linking** for anything that is not guaranteed on the device. The price is size
+  (WordGrinder: +150 kB for ncursesw), the gain is no dependencies in `Depends`.
+- Private shared libraries only when several applications use them, otherwise static.
+- Install applications into **`/opt/<app>`**. On the phone `/opt` is a bind mount of `/home/opt` (ext3, ~1.3 GB
+  free), while the root partition is small. **Verified** (`mount`, `df`). Only small wrappers/links go into `/usr`.
+- C++: `scripts/maemo-g++` (like `maemo-gcc` for C, in the Workshop): the headers and the static `libstdc++` of the Ubuntu cross g++ 13 (C++17 including `<filesystem>`, `<thread>`, `<regex>`; the system one is 4.2.1) against glibc 2.5. **Verified 2026-11-22 on `n900` (kernel 2.6.28) and in qemu-user**, the binaries need at most `GLIBC_2.4`. The Ubuntu `libstdc++.a` is built for glibc 2.39 with a 64-bit `time_t`, though, so `scripts/maemo-cxx-compat.{c,h}` adds: symbols newer than glibc 2.5 (`secure_getenv`, `__isoc23_*`, `getentropy`, `arc4random`, `aligned_alloc`, `quick_exit`, `pthread_cond_clockwait`, `pthread_mutex_clocklock`, `timespec_get`), the `*l` functions for `long double` (on ARM the same as `double`, glibc 2.5 does not declare them) and the translation of 64-bit time: `__clock_gettime64`, `__nanosleep64`, `__gettimeofday64`, `__utimensat64`, `__fstat64_time64`, `__stat64_time64`, `__lstat64_time64`, `__fstatat64_time64` (a `stat` structure of 112 bytes, the layout measured with the Ubuntu headers). Test: `scripts/cxx-selftest.sh` (in the Workshop, `DEVICE=n900` runs it on the phone too), sources in `maemo-toolchain/tests/cxx/`. **The wrappers `maemo-gcc`, `maemo-g++`, both `maemo-*compat*`, `maemo-endian.h` and the self test have been in a separate repository [maemo-toolchain](https://github.com/n900-resurrection/maemo-toolchain) since 2026-11-22 (submodule `maemo-toolchain/`); `scripts/maemo-*` are symbolic links to them, so the paths in `build.sh` stayed.** `MAEMO_DEPS` works as with `maemo-gcc`. **Not covered:** `<random>` with `random_device` (tested), locales of `std::locale` other than "C", `std::format` with time zones, other `*64` functions that no program has needed yet (after adding a new program they show up as `undefined reference` at link time; add them to the shim).
+- A check in CI or a script: `readelf -d` (only `NEEDED` from a whitelist) and `objdump -T | grep GLIBC` (at most 2.5).
 
-## 4. Z binárky na .deb
+## 4. From a binary to a .deb
 
-**Neověřeno, návrh.** Balíček `armel`, `Architecture: armel`.
+**Not verified, a proposal.** An `armel` package, `Architecture: armel`.
 
 ```
 Package: wordgrinder
 Version: 0.8-1maemo1
 Architecture: armel
-Section: user/office           # Maemo 5: sekce "user/<kategorie>" pro Application Manager
+Section: user/office           # Maemo 5: section "user/<category>" for the Application Manager
 Depends: libc6 (>= 2.5), zlib1g
 Maintainer: …
 Description: Console word processor
  …
 ```
 
-- Maemo 5 Application Manager chce v `control` sekci `user/…` a pro ikonu/zobrazované jméno pole
-  `XB-Maemo-Display-Name`, `XB-Maemo-Icon-26` (base64). **[ověřit]** v dokumentaci Maemo 5 packaging.
-- Obsah: `/opt/wordgrinder/bin/wordgrinder`, symlink `/usr/bin/wordgrinder` (v `postinst`), `.desktop`
-  do `/usr/share/applications/hildon/` pro terminálovou aplikaci s `exec` přes `osso-xterm`. **[ověřit]**
-- Balení: `dpkg-deb --build` v Workshopu (dpkg-dev tam je). Pak `lintian` je nad rámec, Maemo má své požadavky.
-- Instalace/odinstalace vyzkoušet na telefonu před hostováním (`dpkg -i`, `dpkg -r`, `dpkg -P`).
+- The Maemo 5 Application Manager wants a section `user/…` in `control`, and for the icon and the displayed name the fields
+  `XB-Maemo-Display-Name`, `XB-Maemo-Icon-26` (base64). **[check]** in the Maemo 5 packaging documentation.
+- Contents: `/opt/wordgrinder/bin/wordgrinder`, a symlink `/usr/bin/wordgrinder` (in `postinst`), a `.desktop`
+  in `/usr/share/applications/hildon/` for a terminal application with `exec` through `osso-xterm`. **[check]**
+- Packaging: `dpkg-deb --build` in the Workshop (dpkg-dev is there). `lintian` goes beyond that, Maemo has its own requirements.
+- Try installing and removing on the phone before hosting (`dpkg -i`, `dpkg -r`, `dpkg -P`).
 
-## 5. Lokální repozitář na Proxmoxu
+## 5. A local repository on Proxmox
 
-Návrh (plán, nic z toho se zatím nestavělo):
+A proposal (a plan, none of it has been built):
 
-- LXC kontejner (Debian) na Zalmanu: **nginx** (HTTP, jen LAN) + **reprepro** nebo **aptly** pro
-  vlastní balíčky.
-- Dvě oddělené části:
-  1. **Kopie `maemo.plan9.de`** (`extras`, `extras-testing`, `extras-devel`, `sdk`): stahuje se jednorázově
-     a pak jen aktualizuje, viz [mirror.md](mirror.md).
-  2. **Vlastní repo `n900dev`**: `dists/fremantle/free/binary-armel/` + `pool/`. Na telefonu se přidá
-     jako další katalog (`deb http://<server>/n900dev/ fremantle free`).
-- **Doporučuji vlastní repo jako samostatný katalog**, ne přimíchávat balíčky do kopie. Kopie zůstane
-  čistá (jde ji kdykoli obnovit z originálu) a naše balíčky se nepřepíšou při synchronizaci. Přimíchání
-  do `extras-devel` jde, ale stojí to složitější správu (generování `Packages` nad cizím stromem).
-- Podpis: vlastní GPG klíč, `Release.gpg`. Apt na telefonu (0.7.20.2maemo13.1) má metody `http`, `https`,
-  `gpgv`, `ssh`. Jak se starý Application Manager chová k nepodepsanému repu, **neověřeno**.
-  Do testů zařadit i variantu bez podpisu. Pro `apt-get` na telefonu fungovalo `[trusted=yes]` u novějších apt,
-  tady **nejspíš ne** (apt 0.7.20).
-- Hodiny: telefon měl při mém testu datum **1. 1. 2009**. `Release` s `Date:` v budoucnosti apt neřeší,
-  ale nastavené hodiny potřebuje HTTPS a obecně pořádek. Řešit mimo balíčky.
+- An LXC container (Debian) on Zalman: **nginx** (HTTP, LAN only) + **reprepro** or **aptly** for
+  our own packages.
+- Two separate parts:
+  1. **A copy of `maemo.plan9.de`** (`extras`, `extras-testing`, `extras-devel`, `sdk`): downloaded once
+     and then only updated, see [mirror.md](mirror.md).
+  2. **Our own repository `n900dev`**: `dists/fremantle/free/binary-armel/` + `pool/`. On the phone it is added
+     as another catalogue (`deb http://<server>/n900dev/ fremantle free`).
+- **I recommend our own repository as a separate catalogue**, not mixing packages into the copy. The copy stays
+  clean (it can be restored from the original any time) and our packages are not overwritten by a synchronisation. Mixing them
+  into `extras-devel` is possible, but the administration is more complex (generating `Packages` over a foreign tree).
+- Signature: our own GPG key, `Release.gpg`. The apt of the phone (0.7.20.2maemo13.1) has the methods `http`, `https`,
+  `gpgv`, `ssh`. How the old Application Manager behaves with an unsigned repository is **not verified**.
+  Include the variant without a signature in the tests. `[trusted=yes]` works with newer apt,
+  here **most likely not** (apt 0.7.20).
+- Clock: in my test the phone had the date **1 January 2009**. apt does not care about a `Release` with a `Date:` in the future,
+  but HTTPS and order in general need the clock set. To be solved outside the packages.
 
-## 6. Hostování balíčků na GitHubu: realizovatelnost
+## 6. Hosting packages on GitHub: feasibility
 
-**Ověřeno na telefonu (2026-11-04):** `wget https://github.com` skončí
-`SSL23_GET_SERVER_HELLO: tlsv1 alert protocol version`, `raw.githubusercontent.com` stejně
-(`unknown protocol`). N900 má **OpenSSL 0.9.8n** (jen SSL/TLS 1.0), GitHub vyžaduje TLS 1.2+.
-Přitom `apt` na telefonu metodu `https` má, ale použít ji proti GitHubu nelze.
+**Verified on the phone (2026-11-04):** `wget https://github.com` ends with
+`SSL23_GET_SERVER_HELLO: tlsv1 alert protocol version`, `raw.githubusercontent.com` likewise
+(`unknown protocol`). The N900 has **OpenSSL 0.9.8n** (SSL/TLS 1.0 only), GitHub requires TLS 1.2+.
+`apt` on the phone does have the `https` method, but it cannot be used against GitHub.
 
-| Co | Použitelné přímo z telefonu? | Poznámka |
+| What | Usable directly from the phone? | Note |
 |---|---|---|
-| GitHub Pages jako APT repo | **ne** | jen HTTPS (u `*.github.io` nejde vypnout) |
-| `raw.githubusercontent.com` | **ne** | jen HTTPS |
-| GitHub Releases (assety) | **ne** | jen HTTPS |
-| zdrojáky, issues, historie | ano, ale z počítače | normální použití |
-| **GitHub Actions** (CI) | ano, jako stavitel | pozor, potřebuje Workshop-like prostředí, viz níže |
+| GitHub Pages as an APT repository | **no** | HTTPS only (cannot be turned off for `*.github.io`) |
+| `raw.githubusercontent.com` | **no** | HTTPS only |
+| GitHub Releases (assets) | **no** | HTTPS only |
+| sources, issues, history | yes, but from a computer | normal use |
+| **GitHub Actions** (CI) | yes, as a builder | careful, needs a Workshop-like environment, see below |
 
-Realisticky:
-- GitHub **ano** jako úložiště zdrojáků, `build.sh`, záplat, dokumentace, případně **archiv sestavených
-  `.deb` v Releases** (limit asi 2 GB na soubor) jako záloha.
-- GitHub **ne** jako server, ze kterého instaluje telefon. Telefon musí číst z **HTTP** zdroje na LAN
-  (tvůj Proxmox) nebo z něčeho s HTTP (VPS s nginx). Vlastní server to řeší a je v souladu s tím,
-  že repo nemá být veřejné.
-- Pipeline: `git push` → (volitelně GitHub Actions postaví `.deb`) → pull na lokální server →
-  `reprepro includedeb` → telefon `apt-get update`. První verze může být bez Actions: build ve Workshopu,
-  `make deb`, `make publish` (scp na server).
-- Licence: balíček s GPL softwarem vyžaduje nabídnout zdrojáky (stačí odkaz na upstream tag + naše
-  záplaty). WordGrinder je MIT (+ přibalené komponenty pod BSD/MIT), tam stačí zachovat licenční texty.
-  Pokud repo zůstane soukromé a na LAN, je to bezpředmětné, pro veřejné publikování ne.
-- Alternativa pro veřejnost: HTTP-only zrcadlo na vlastní doméně (podobně jako to dělají
-  `maemo.viniciuspaes.com` a `n900.h4ck1ng.me`). Jejich provoz je dobrovolnický, nezatěžovat je.
+Realistically:
+- GitHub **yes** as storage of sources, `build.sh`, patches, documentation, possibly an **archive of the built
+  `.deb` files in Releases** (limit about 2 GB per file) as a backup.
+- GitHub **no** as the server the phone installs from. The phone has to read from an **HTTP** source on the LAN
+  (the Proxmox) or from something with HTTP (a VPS with nginx). An own server solves it and fits the wish
+  that the repository is not public.
+- Pipeline: `git push` → (optionally GitHub Actions build the `.deb`) → pull on the local server →
+  `reprepro includedeb` → `apt-get update` on the phone. The first version can do without Actions: build in the Workshop,
+  `make deb`, `make publish` (scp to the server).
+- Licences: a package with GPL software requires offering the sources (a link to the upstream tag + our
+  patches is enough). WordGrinder is MIT (+ bundled components under BSD/MIT), keeping the licence texts is enough there.
+  If the repository stays private and on the LAN this does not matter; for public publishing it does.
+- An alternative for the public: an HTTP-only mirror on an own domain (similar to what
+  `maemo.viniciuspaes.com` and `n900.h4ck1ng.me` do). They are run by volunteers, do not put load on them.
 
-## 7. Návrh dalších kroků
+## 7. Proposed next steps
 
-1. Rozhodnout strukturu (sekce 2) a udělat `git init`.
-2. `make deb` pro WordGrinder a zkouška instalace/odinstalace na N900 (zjistí hlavně požadavky Application Manageru).
-3. LXC na Proxmoxu: nginx + reprepro, naimportovat WordGrinder, přidat katalog v telefonu.
-4. Teprve potom kopie plan9 mirroru (disk, čas).
-5. Další aplikace do `apps/`, každá s vlastním `build.sh` a README.
+1. Decide on the layout (section 2) and do `git init`.
+2. `make deb` for WordGrinder and try installing/removing it on the N900 (shows mainly the requirements of the Application Manager).
+3. An LXC on Proxmox: nginx + reprepro, import WordGrinder, add the catalogue on the phone.
+4. Only then a copy of the plan9 mirror (disk, time).
+5. More applications into `apps/`, each with its own `build.sh` and README.
 
-## 8. Otevřené otázky
+## 8. Open questions
 
-- Maemo 5 packaging: přesná pole `control` pro Application Manager, ikona, `.desktop` pro terminálové aplikace.
-- Chování starého apt/Application Manageru k nepodepsanému nebo samopodepsanému repu.
-- Které knihovny jsou skutečně na zařízení (`dpkg -l` na telefonu) a tedy co lze dát do `Depends`.
-- Hodiny na telefonu: nastavit a udržet (baterie RTC?).
+- Maemo 5 packaging: the exact `control` fields for the Application Manager, the icon, `.desktop` for terminal applications.
+- How the old apt/Application Manager behaves with an unsigned or self-signed repository.
+- Which libraries are really on the device (`dpkg -l` on the phone) and so what can go into `Depends`.
+- The clock of the phone: set it and keep it (RTC battery?).
 
 ## Which packages have a newer upstream release (`make updates`)
 `make updates` runs `scripts/upstream-check.py` on the host: for every `apps/<app>` it reads the used version (`VERSION` in the Makefile) and asks the upstream

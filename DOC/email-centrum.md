@@ -1,40 +1,40 @@
-# E-mail Centrum na N900
+# Centrum e-mail on the N900
 
-Heslo se do repozitáře nikdy nepíše. Použij **heslo pro aplikace** (v nastavení účtu Centrum), pokud ho nabízí.
+The password is never written into the repository. Use an **application password** (in the account settings of Centrum) if it offers one.
 
-## Servery (ověřeno z telefonu přes curl, 2026-11-05)
-| Služba | Server | Port | Zabezpečení | Přihlášení |
+## Servers (verified from the phone with curl, 2026-11-05)
+| Service | Server | Port | Security | Login |
 |---|---|---|---|---|
-| Příchozí (IMAP) | `imap.centrum.cz` | 993 | SSL/TLS (implicitní), TLS 1.3 | celá adresa `jméno@centrum.cz`, AUTH PLAIN |
-| Odchozí (SMTP) | `smtp.centrum.cz` | 465 | SSL/TLS (implicitní), TLS 1.3 | totéž, AUTH PLAIN / LOGIN |
+| Incoming (IMAP) | `imap.centrum.cz` | 993 | SSL/TLS (implicit), TLS 1.3 | the whole address `name@centrum.cz`, AUTH PLAIN |
+| Outgoing (SMTP) | `smtp.centrum.cz` | 465 | SSL/TLS (implicit), TLS 1.3 | the same, AUTH PLAIN / LOGIN |
 
-Ověřeno: IMAP přihlášení a výpis složek, SMTP přihlášení a odeslání zkušebního e-mailu (server odpověděl `250 Ok: queued`).
-Neověřeno: STARTTLS na portu 587 (nezkoušeno), POP3.
-Složky na serveru jsou česky v kódování IMAP (`Hromadn&AOE-` = Hromadná, `odeslan&AOE-` = odeslaná, `ko&AWE-` = koš).
+Verified: IMAP login and listing of folders, SMTP login and sending of a test e-mail (the server answered `250 Ok: queued`).
+Not verified: STARTTLS on port 587 (not tried), POP3.
+The folders on the server have Czech names in the IMAP encoding (`Hromadn&AOE-` = bulk, `odeslan&AOE-` = sent, `ko&AWE-` = trash).
 
-## Z příkazové řádky (curl 8.23 z balíčku `curl`)
-Heslo nedávej na příkazový řádek (je vidět v `ps`), předej konfiguraci přes stdin:
+## From the command line (curl 8.23 of the package `curl`)
+Do not put the password on the command line (it shows in `ps`); pass the configuration through stdin:
 ```sh
-printf 'user = "jmeno@centrum.cz:HESLO"\nurl = "imaps://imap.centrum.cz/INBOX"\nrequest = "STATUS INBOX (MESSAGES UNSEEN)"\n' | ssh n900 'curl -sS -K -'
+printf 'user = "name@centrum.cz:PASSWORD"\nurl = "imaps://imap.centrum.cz/INBOX"\nrequest = "STATUS INBOX (MESSAGES UNSEEN)"\n' | ssh n900 'curl -sS -K -'
 ```
-Odeslání: `url = "smtps://smtp.centrum.cz:465"`, `mail-from`, `mail-rcpt`, `upload-file = soubor.txt`
-(soubor s hlavičkami From, To, Subject, Date a prázdným řádkem před textem).
-Před použitím `curl` musí být správný čas, jinak selže ověření certifikátu (`ntp-sync`).
+Sending: `url = "smtps://smtp.centrum.cz:465"`, `mail-from`, `mail-rcpt`, `upload-file = file.txt`
+(a file with the headers From, To, Subject, Date and an empty line before the text).
+The clock must be right before using `curl`, otherwise the certificate check fails (`ntp-sync`).
 
-## Mutt (terminálový klient, balíčky `mutt` a `msmtp`)
-Podrobně v [apps/mutt/mutt.md](../apps/mutt/mutt.md). Shrnutí: Mutt čte přes IMAP (`imaps://imap.centrum.cz/`), odesílá přes `msmtp`
-(`smtp.centrum.cz:465`). Příklady konfigurace bez hesla jsou v balíčcích; heslo čtou Mutt i msmtp ze souboru `~/.msmtp-password` (práva 600), takže se Mutt neptá při každém startu. Adresář `~/.mutt` musí patřit uživateli `user`, jinak Mutt hlásí `Error opening mailbox`. Ověřeno odesláním zprávy z Muttu (TLS 1.3, `250 Ok: queued`).
+## Mutt (terminal client, packages `mutt` and `msmtp`)
+Details in [apps/mutt/mutt.md](../apps/mutt/mutt.md). In short: Mutt reads over IMAP (`imaps://imap.centrum.cz/`) and sends through `msmtp`
+(`smtp.centrum.cz:465`). Examples of the configuration without a password are in the packages; both Mutt and msmtp read the password from the file `~/.msmtp-password` (mode 600), so Mutt does not ask at every start. The directory `~/.mutt` must belong to the user `user`, otherwise Mutt reports `Error opening mailbox`. Verified by sending a message from Mutt (TLS 1.3, `250 Ok: queued`).
 
-## Modest (systémový klient, balíček `modest` 3.4.8)
-Modest je součástí Maemo 5 (Aplikace → E-mail). Nastavení účtu:
-1. Otevři E-mail a vyber přidání účtu (průvodce). Předvolba pro Centrum v databázi poskytovatelů není, zvol ruční nastavení / jiný typ účtu.
-2. Typ účtu: IMAP. Příchozí server `imap.centrum.cz`, zabezpečení SSL (port 993), uživatel celá adresa.
-3. Odchozí server `smtp.centrum.cz`, zabezpečení SSL (port 465), ověření ano, stejné údaje.
+## Modest (the system client, package `modest` 3.4.8)
+Modest is part of Maemo 5 (Applications → E-mail). Account settings:
+1. Open E-mail and choose to add an account (wizard). There is no preset for Centrum in the database of providers; choose manual setup / another account type.
+2. Account type: IMAP. Incoming server `imap.centrum.cz`, security SSL (port 993), user name the whole address.
+3. Outgoing server `smtp.centrum.cz`, security SSL (port 465), authentication yes, the same credentials.
 
-**Vyzkoušeno uživatelem (2026-11-05): Modest hlásí špatný port nebo nastavení, přihlášení nefunguje.** Příčina: Centrum odmítá TLS 1.0 (z telefonu `openssl s_client` dostane `tlsv1 alert protocol version` na portu 993 i 465), nastavení ani port nejsou chybně. Port 143 STARTTLS nenabízí. Řešení: [mutt-hildon](../apps/mutt-hildon/mutt-hildon.md), nebo balíček `camel-lite-ssl3` ([apps/camel-lite/camel-lite.md](../apps/camel-lite/camel-lite.md)): camel-lite (knihovna Modestu) přeložená s OpenSSL 3. Po instalaci balíčku Modest zavři a otevři znovu; spojení na imap/smtp.centrum.cz přes novou knihovnu je ověřené, přihlášení v samotném Modestu zatím ne.
+**Tried by the user (2026-11-05): Modest reports a wrong port or settings, the login does not work.** Cause: Centrum refuses TLS 1.0 (from the phone `openssl s_client` gets `tlsv1 alert protocol version` on ports 993 and 465); neither the settings nor the port are wrong. Port 143 does not offer STARTTLS. Solutions: [mutt-hildon](../apps/mutt-hildon/mutt-hildon.md), or the package `camel-lite-ssl3` ([apps/camel-lite/camel-lite.md](../apps/camel-lite/camel-lite.md)): camel-lite (the library of Modest) built with OpenSSL 3. After installing the package close Modest and open it again; the connection to imap/smtp.centrum.cz through the new library is verified, the login in Modest itself not yet.
 
-**Ověřeno uživatelem (2026-11-05): s `camel-lite-ssl3` Modest funguje a načítá poštu z Centrum.** Pozor na uživatelské jméno: musí být celá adresa `jerrykorner@centrum.cz` u IMAPu i SMTP. Se jménem `Korner` Modest hlásil špatné heslo nebo nastavení a zprávy se nenačetly. Opraveno v gconf (`/apps/modest/server_accounts/CentrumID_store/username` a `CentrumID_transport/username`).
+**Verified by the user (2026-11-05): with `camel-lite-ssl3` Modest works and loads the mail from Centrum.** Mind the user name: it must be the whole address (`name@centrum.cz`) for both IMAP and SMTP. With only a part of the name Modest reported a wrong password or settings and no messages were loaded. It can be fixed in gconf (`/apps/modest/server_accounts/CentrumID_store/username` and `CentrumID_transport/username`).
 
-Původní předpoklad: Názvy menu v průvodci jsou z paměti a mohou se lišit. Modest používá starou
-knihovnu NSS (TLS jen do verze 1.0, viz DOC/roadmap.md, sekce 3) a server TLS 1.0 odmítá, takže je pravděpodobné, že
-selže chybou spojení nebo certifikátu. Výsledek zkoušky prosím připiš sem.
+The original assumption: the menu names of the wizard are from memory and may differ. Modest uses the old
+NSS library (TLS up to 1.0 only, see DOC/roadmap.md, section 3) and the server refuses TLS 1.0, so it was likely to
+fail with a connection or certificate error.

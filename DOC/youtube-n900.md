@@ -1,34 +1,34 @@
-# YouTube na N900: stav klientů (rešerše 2026-11-05)
+# YouTube on the N900: state of the clients (research of 2026-11-05)
 
-**Ověřeno ve Workshopu (2026-11-05):** `yt-dlp` 2026.10.26 (z PyPI, `pip install --target build/pylibs yt-dlp yt-dlp-ejs`) s naším **QuickJS** (`apps/quickjs`, pod `qemu-arm`)
-vypíše formáty videa i stáhne soubor: `[youtube] [jsc:quickjs] Solving JS challenges using quickjs`, výsledek platné MP4 (formát 18, H.264 + AAC, 240p až 360p).
-Na samotném telefonu zatím neběželo. Webové zdroje o starých klientech jsou z let 2010 až 2014, aktuální vlákna jsem nenašel.
-Příkaz ve Workshopu: `PYTHONPATH=build/pylibs python3 -m yt_dlp --js-runtimes quickjs:/project/build/bin/qjs -f 18 URL` (`build/bin/qjs` je obálka `qemu-arm -L sysroot qjs`).
+**Verified in the Workshop (2026-11-05):** `yt-dlp` 2026.10.26 (from PyPI, `pip install --target build/pylibs yt-dlp yt-dlp-ejs`) with our **QuickJS** (`apps/quickjs`, under `qemu-arm`)
+lists the formats of a video and downloads the file: `[youtube] [jsc:quickjs] Solving JS challenges using quickjs`, the result is a valid MP4 (format 18, H.264 + AAC, 240p to 360p).
+It has not run on the phone itself yet. The web sources about the old clients are from 2010 to 2014; I found no current threads.
+The command in the Workshop: `PYTHONPATH=build/pylibs python3 -m yt_dlp --js-runtimes quickjs:/project/build/bin/qjs -f 18 URL` (`build/bin/qjs` is a wrapper of `qemu-arm -L sysroot qjs`).
 
-## Dřívější klienty
-| Klient | Stav |
+## Earlier clients
+| Client | State |
 |---|---|
-| **cuteTube** (Qt, autor marxoft; [vlákno](https://talk.maemo.org/showthread.php?t=65854), zdroje na GitHubu marxoft: qyoutube a cutetube2) | Nejlepší klient pro Maemo 5. Závisí na knihovně qyoutube, která dešifruje adresy videí z `base.js` přehrávače. YouTube ji mění, takže se opakovaně rozbila (opravy: pull requesty #1 až #4 u qyoutube, regulár pro dešifrování se musel měnit). Dnes pravděpodobně nefunguje. |
-| **MediaBox** (plugin YouTube) | V novějších vláknech hlášeno „nic nefunguje (YouTube, MediaBox, cuteTube)“. Zdroj pluginu jsem nenašel. |
-| **Minitube**, **MyTube**, Flash ve webovém prohlížeči | Z doby 2010 až 2011, přes zrušené API nebo Flash. Mrtvé. |
+| **cuteTube** (Qt, by marxoft; [thread](https://talk.maemo.org/showthread.php?t=65854), sources on the GitHub of marxoft: qyoutube and cutetube2) | The best client for Maemo 5. It depends on the library qyoutube, which deciphers the video addresses from the `base.js` of the player. YouTube changes it, so it broke again and again (fixes: pull requests #1 to #4 of qyoutube, the regular expression for deciphering had to change). Probably does not work today. |
+| **MediaBox** (YouTube plugin) | In newer threads reported as "nothing works (YouTube, MediaBox, cuteTube)". I did not find the source of the plugin. |
+| **Minitube**, **MyTube**, Flash in the web browser | From 2010 to 2011, through removed APIs or Flash. Dead. |
 
-## Zdrojové kódy a patch
-Ano, cuteTube i qyoutube mají zdrojové kódy na GitHubu (marxoft). Oprava ale není jednorázová: YouTube dnes vyžaduje spuštění JavaScriptu
-přehrávače (výzvy `n`/`sig`) a tokeny. Zastaralou Qt knihovnu na tohle opravovat nemá smysl, protože údržba je neustálý závod.
+## Sources and patching
+Yes, both cuteTube and qyoutube have their sources on GitHub (marxoft). A fix is not a one-off, though: today YouTube requires running the JavaScript
+of the player (the `n`/`sig` challenges) and tokens. It makes no sense to repair an outdated Qt library for that, because the maintenance is an endless race.
 
-## Realistická cesta: yt-dlp + přehrávač
-Extrakci dělá **yt-dlp**, který se aktualizuje několikrát týdně, a na telefonu zůstane jen přehrávač (mpv, mplayer, gst jsou na telefonu):
-- yt-dlp dnes potřebuje **Python 3.10+** (máme 3.11.18 včetně `pip`, `ssl` s TLS 1.3, `ctypes`, `lzma`) a pro YouTube **externí JavaScriptový běh** (Deno, Node 20+, Bun, nebo QuickJS) plus balíček `yt-dlp-ejs`.
-  Deno, Node ani Bun pro armel glibc 2.5 neexistují. **QuickJS** je malý program v C a dá se přeložit stejným postupem jako ostatní aplikace (kandidát na `make quickjs`).
-- N900 přehraje spolehlivě jen H.264 do 480p (DSP). yt-dlp se volí formátem, například `-f "best[height<=480][ext=mp4]"`.
-- Rozhraní: skript ve stylu mutt-hildon (Hildon, hledání, seznam, přehrání), nebo bez rozhraní jen odkaz z prohlížeče do `yt-dlp` a mpv.
-- Alternativa bez JavaScriptu: instance **Invidious** nebo **Piped** na domácím serveru jako zdroj (ne přímo YouTube), pak by stačil HTTPS klient. Spolehlivost těchto projektů v roce 2026 jsem neověřil.
+## The realistic way: yt-dlp + a player
+**yt-dlp** does the extraction and is updated several times a week; only the player stays on the phone (mpv, mplayer, gst are on the phone):
+- yt-dlp needs **Python 3.10+** today (we have 3.11.18 with `pip`, `ssl` with TLS 1.3, `ctypes`, `lzma`) and for YouTube an **external JavaScript runtime** (Deno, Node 20+, Bun, or QuickJS) plus the package `yt-dlp-ejs`.
+  There is no Deno, Node or Bun for armel with glibc 2.5. **QuickJS** is a small program in C that can be built the same way as the other applications (candidate for `make quickjs`).
+- The N900 reliably plays only H.264 up to 480p (DSP). yt-dlp is steered with the format, for example `-f "best[height<=480][ext=mp4]"`.
+- Interface: a script in the style of mutt-hildon (Hildon, search, list, playback), or no interface at all, just a link from the browser into `yt-dlp` and mpv.
+- An alternative without JavaScript: an **Invidious** or **Piped** instance on a home server as the source (not YouTube directly); an HTTPS client would be enough then. I have not verified how reliable these projects are in 2026.
 
-## Navržený postup
-1. ~~Ověřit yt-dlp s QuickJS~~ hotovo ve Workshopu. Dál: nainstalovat `quickjs` a yt-dlp (`pip` z našeho Pythonu 3.11, přibližně 5 MB) na telefon a stáhnout testovací video tam.
-2. ~~Přeložit QuickJS~~ hotovo (`make quickjs`).
-3. Přehrání 480p přes mpv/mplayer s kontrolou plynulosti.
-4. Hildon rozhraní přes ctypes ([hildon-python3.md](hildon-python3.md)).
+## Proposed steps
+1. ~~Verify yt-dlp with QuickJS~~ done in the Workshop. Next: install `quickjs` and yt-dlp (`pip` of our Python 3.11, about 5 MB) on the phone and download a test video there.
+2. ~~Build QuickJS~~ done (`make quickjs`).
+3. Play 480p through mpv/mplayer and check that it is smooth.
+4. A Hildon interface through ctypes ([hildon-python3.md](hildon-python3.md)).
 
 
 ## gPodder 2.20.3 with yt-dlp (2026-11-06)

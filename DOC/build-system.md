@@ -47,4 +47,4 @@ Without a page for now: weechat (asciidoctor), cbonsai (scdoc), busybox37, quick
 
 ## The size of the repository
 A `.deb` that is repacked without a change has other bytes (time stamps), so every `make repo` and commit stores a new copy of it in the git history of `n900-repository`. Reproducible packaging and other
-ways to keep the repository small are in the TODO list ("Růst repozitáře n900-repository").
+ways to keep the repository small are in the TODO list (the item about the growth of `n900-repository`).
