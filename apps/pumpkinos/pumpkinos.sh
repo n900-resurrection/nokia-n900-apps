@@ -18,9 +18,15 @@ if pidof pumpkin >/dev/null; then banner "PumpkinOS is already running"; echo "p
 
 mkdir -p "$DATA/vfs/app_card/PALM/Programs" "$DATA/vfs/app_install" "$DATA/vfs/app_storage" || exit 1
 for l in bin script pumpkin; do ln -sfn "$APP/$l" "$DATA/$l"; done
-cp "$APP/app_install/"*.prc "$DATA/vfs/app_install/"
-for f in "$HOME/MyDocs/palm/"*.[pP][rR][cCbB] "$HOME/MyDocs/palm/"*.[pP][dD][bB]; do
-    [ -f "$f" ] && cp "$f" "$DATA/vfs/app_install/"
+# Installing is slow on the phone (thousands of small files are rewritten), and it would reset the data of a database that the
+# user changed. So PumpkinOS gets only files that are new or changed since the last start; their checksums are kept in installed/.
+mkdir -p "$DATA/installed" || exit 1
+for f in "$APP/app_install/"*.prc "$HOME/MyDocs/palm/"*.[pP][rR][cCbB] "$HOME/MyDocs/palm/"*.[pP][dD][bB]; do
+    [ -f "$f" ] || continue
+    name="${f##*/}"
+    sum="$(md5sum < "$f")"
+    [ "$sum" = "$(cat "$DATA/installed/$name" 2>/dev/null)" ] && continue
+    cp "$f" "$DATA/vfs/app_install/" && echo "$sum" > "$DATA/installed/$name"
 done
 
 cd "$DATA" || exit 1

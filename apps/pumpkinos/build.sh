@@ -6,8 +6,8 @@
 set -euo pipefail
 ROOT=/project
 VERSION="${VERSION:-0.1.0}"
-COMMIT=d137fdb4b282b453bb66659455d5288a3115f220
-SHA256=dab55cb57d9b3dd9af96f4ca841ada3fa72ecf0d807e16c8750f9c342d24eb35
+COMMIT=433c40dbaca7b6a81deb6a1172985329456bab62
+SHA256=816fb91de5ce56e5227e8a84833ad2939eb148bc8ec80005ab96650a937e4425
 PROJ="$ROOT"; SR="$ROOT/sysroot"
 . "$ROOT/apps/sdl2/sdl2-env.sh"
 DL="$ROOT/build/downloads/pumpkinos"; mkdir -p "$DL"

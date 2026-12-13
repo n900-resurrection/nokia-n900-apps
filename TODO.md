@@ -6,6 +6,8 @@ Stav k 2026-12-13. Jsou tu jen otevřené věci; hotové se mažou (historie je 
 
 ## Teď
 
+- [ ] **PumpkinOS: optimalizace pro hardware N900** (aplikace se sekají) – [#21](https://github.com/n900-resurrection/nokia-n900-apps/issues/21)
+
 ### Starší rozdělané věci (od 2026-11-11)
 
 - [ ] **Profanity:** vyzkoušet spojení na skutečný XMPP účet (a tím TLS s ověřením certifikátu), zprávy, místnosti, databázi historie; **přidat OMEMO** (`libomemo-c`, CMake, backend libgcrypt nebo OpenSSL; `-Domemo=enabled`, případně QR kód). Vzhled v `osso-xterm`, paměť.

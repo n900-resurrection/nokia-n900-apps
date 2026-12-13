@@ -1,6 +1,6 @@
 # Palm OS applications on the N900 - notes (material for a blog post)
 
-Status (2026-12-13): **PumpkinOS runs on the test phone** as the experimental package [`pumpkinos`](../apps/pumpkinos/README.md), and [palmget](../apps/palmdb/README.md) installs applications from PalmDB into it. It is slow and sometimes crashes. Garnet VM was not tried. Items marked *[unverified]* were not checked by us.
+Status (2026-12-13): **PumpkinOS runs on the test phone** as the experimental package [`pumpkinos`](../apps/pumpkinos/README.md), and [palmdb](https://github.com/n900-resurrection/palmdb) (a touch application and the terminal tool palmget) installs applications from PalmDB into it. It is slow and sometimes crashes. Garnet VM was not tried. Items marked *[unverified]* were not checked by us.
 
 ## Garnet VM (the official emulator from Access)
 
@@ -66,7 +66,7 @@ Also installed, icons appear, not tried yet: Pocket Tunes Deluxe 5.0.0 (with its
 
 [lite.palmdb.net/file/](http://lite.palmdb.net/file/) is a plain directory listing of the same categories, handy for simple downloading, but it has no HTTPS (an HTTPS request is redirected to HTTP). The files we took came from `https://palmdb.net/content/files/`, so the downloader should use HTTPS there.
 
-[palmget](../apps/palmdb/README.md) is the library and terminal tool of the PalmDB downloader, [issue #19](https://github.com/n900-resurrection/nokia-n900-apps/issues/19); the Hildon GUI is still to come.
+[palmdb](https://github.com/n900-resurrection/palmdb) (submodule `apps/palmdb`) is the PalmDB downloader of [issue #19](https://github.com/n900-resurrection/nokia-n900-apps/issues/19): library, terminal tool `palmget` and the Hildon application `palmdb-hildon`.
 
 ## Questions
 

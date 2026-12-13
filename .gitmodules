@@ -91,3 +91,6 @@
 [submodule "apps/gothi-wardrive"]
 	path = apps/gothi-wardrive
 	url = https://github.com/n900-resurrection/gothi-wardrive.git
+[submodule "apps/palmdb"]
+	path = apps/palmdb
+	url = https://github.com/n900-resurrection/palmdb.git

@@ -3,7 +3,7 @@
 MANUAL := 1
 override APP := pumpkinos
 VERSION ?= 0.1.0
-REV     ?= 1maemo1
+REV     ?= 1maemo2
 DEPS    := sdl2
 RUN_CMD := su user -c 'DISPLAY=:0 /usr/bin/pumpkinos'
 include ../../mk/app.mk
