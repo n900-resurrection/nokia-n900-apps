@@ -7,6 +7,7 @@ Stav k 2026-12-13. Jsou tu jen otevřené věci; hotové se mažou (historie je 
 ## Teď
 
 - [ ] **PumpkinOS: optimalizace pro hardware N900** (aplikace se sekají) – [#21](https://github.com/n900-resurrection/nokia-n900-apps/issues/21)
+- [ ] **Gothi: kreslit ovládací klávesy (šipky, OK) u toho, co mění, ve všech modulech** – [n900-gothi#24](https://github.com/n900-resurrection/n900-gothi/issues/24) (hotové ve wardrivingu 0.4.1; zbývá přesun `keyglyph.py` do knihovny gothi, jedno společné nastavení rámečků a projít ostatní moduly)
 
 ### Starší rozdělané věci (od 2026-11-11)
 
