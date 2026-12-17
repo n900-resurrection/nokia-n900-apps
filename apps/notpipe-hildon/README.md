@@ -19,6 +19,13 @@ The idea comes from notPipe, a client for old Android phones (WTFPL).
 What you watch is kept (with a small `<id>.json` that remembers the title, so a video in the cache plays at once, with no call to an instance) in `MyDocs/Videos/NotPipe cache` (the picture and the sound as two files, the thumbnails in `thumbs`; 400 MB by default, the oldest go first,
 "Clear cache" empties it). The folder is visible in the file manager; the pieces in it are only useful to NotPipe. Downloaded videos are never deleted by the cache.
 
+## Memory card
+
+*Settings → Store videos in* chooses the **device memory** (`MyDocs/Videos`, default) or the **memory card** (`/media/mmc1/Videos`). Changing it moves the cache
+and the videos that NotPipe downloaded (the ones with `[id]` in the name; other videos stay). The files are copied first, then the setting changes and only then the
+originals are removed, so *Cancel*, a full card or a flat battery lose nothing; choosing the card again goes on. While the card is missing (taken out, or the
+phone is connected as a USB drive) the device memory is used.
+
 ## How it works and what can go wrong
 
 The public Invidious instances come and go and some of them ask for a browser check or limit their use. The list of instances is refreshed from

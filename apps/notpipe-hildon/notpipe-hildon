@@ -11,12 +11,13 @@ except ImportError:                       # in the repository: the copy of hildo
     sys.path.insert(0, os.path.join(HERE, "..", "hildonlite"))
     import hildonlite as hl
 import notpipe_core as N
+import storage
 
 _ = gettext.gettext
 KEY_RETURN = 0xff0d
 R_PLAY, R_SAVE = 1001, 1002
 MARK_SAVED, MARK_CACHED = "√ ", "◊ "          # downloaded / in the cache (the Nokia fonts have no check mark; these two are in them)
-VERSION = "0.1"
+VERSION = "0.2"
 ABOUT = _("NotPipe %s\nA YouTube client: it asks a public Invidious instance (not YouTube) for the videos and plays them with nplay, the player of this project. "
           "The idea comes from notPipe for old Android phones (WTFPL).\nWatching downloads the video into the cache (%s) and plays it; the oldest files go when the cache is full. "
           "Download puts the finished video into %s, where the file manager sees it.\n"
@@ -40,7 +41,7 @@ def main():
     if not hl.init():
         sys.exit("no X display")
     S = N.load_settings()
-    st = {"results": [], "more": False, "query": "", "page": 0, "search": None, "flow": None, "flow_video": None, "player": None,
+    st = {"results": [], "more": False, "query": "", "page": 0, "search": None, "flow": None, "flow_video": None, "player": None, "move": None,
           "refresh": None, "refresh_banner": False, "thumbs": None, "queue": [], "flow_q": False, "retried": set()}
 
     # ---- the main view ----
@@ -98,6 +99,10 @@ def main():
 
     def show_status():
         flow, player = st["flow"], st["player"]
+        if st["move"]:
+            status.set_text(_("Moving the videos: %d %%") % int(st["move"][0].poll()[1] * 100))
+            cancel.show()
+            return
         if flow:
             _d, frac, text, _e = flow.poll()
             if text == "downloading":
@@ -135,6 +140,9 @@ def main():
         show_status()
 
     def start_flow(v, save, queued=False):
+        if st["move"]:
+            hl.Banner(win, _("The videos are being moved, wait until it is done"))
+            return
         if st["flow"] or st["player"]:                              # busy: the video waits in the queue (one at a time: the phone has little memory and CPU)
             cur = st["flow_video"] and st["flow_video"]["id"] == v["id"] and st["flow_save"] == save
             if cur or any(q[0]["id"] == v["id"] and q[1] == save for q in st["queue"]):
@@ -174,7 +182,29 @@ def main():
                 hl.info(win, _("The player could not be started: %s") % e)
         show_status()
 
+    def move_tick():
+        mover, pairs, target = st["move"]
+        done, _frac, err = mover.poll()
+        if not done:
+            show_status()
+            return
+        st["move"] = None
+        if err:
+            if err == "cancelled":
+                hl.Banner(win, _("Moving stopped, nothing was removed"))
+            else:
+                hl.info(win, _("The videos could not be moved: %s. Nothing was removed.") % err)
+        else:
+            S["storage"] = target
+            N.save_settings(S)
+            N.finish_move(target, pairs)
+            fill()
+            hl.Banner(win, _("The videos were moved"))
+        show_status()
+
     def tick():
+        if st["move"]:
+            move_tick()
         t = st["search"]
         if t:
             done, res, err = t.poll()
@@ -266,6 +296,9 @@ def main():
     entry.connect("activate", lambda e: search())                   # Return in the entry starts the search
 
     def stop_flow(b):
+        if st["move"]:
+            st["move"][0].cancel()
+            return
         if st["flow"]:
             st["flow"].cancel()
             finish_flow(st["flow"])
@@ -294,6 +327,38 @@ def main():
         ap = hl.PickerButton(_("Sound"), [AUDIO_NAMES[a] for a in N.CHOICES["audio"]], N.CHOICES["audio"].index(S["audio"]), audio_changed)
         box.add(qp)
         box.add(ap)
+        names = [_("Device memory"), _("Memory card")]
+        guard = []
+
+        def storage_changed(p):
+            if guard:
+                return
+            target = N.CHOICES["storage"][p.get_active()]
+            if target == S["storage"] and not N.move_pairs(target):
+                return
+
+            def refuse(text):
+                guard.append(1)
+                p.set_active(N.CHOICES["storage"].index(S["storage"]))
+                guard.pop()
+                hl.info(w, text)
+            if st["move"] or st["flow"] or st["player"] or st["queue"]:
+                return refuse(_("Stop the video and the downloads first"))
+            if target == "card" and not storage.card_present():
+                return refuse(_("The memory card is not available (not inserted, or the phone is connected as a USB drive)"))
+            pairs = N.move_pairs(target)
+            if not pairs:
+                S["storage"] = target
+                N.save_settings(S)
+                N.use_storage(target)
+                return
+            if not hl.confirm(w, _("Move the cache and the downloaded videos (%d MB) to the %s?") % (storage.size_of(pairs) // 1048576, names[p.get_active()].lower())):
+                return refuse(_("Nothing was moved"))
+            st["move"] = (storage.Mover(pairs), pairs, target)
+            hl.Banner(w, _("Moving, the progress is in the main window"))
+            show_status()
+        sp = hl.PickerButton(_("Store videos in"), names, N.CHOICES["storage"].index(S["storage"]), storage_changed)
+        box.add(sp)
         lo, hi = N.LIMITS["cache_mb"]
         cap = hl.Label("", xalign=0.0)
 
@@ -320,6 +385,9 @@ def main():
         hl.Banner(win, _("Updating the list of instances..."))
 
     def clear_cache():
+        if st["move"]:
+            hl.Banner(win, _("The videos are being moved, wait until it is done"))
+            return
         if hl.confirm(win, _("Delete the downloaded videos (%s) from the cache?") % N.fmt_size(N.cache_size())):
             hl.Banner(win, _("%d files deleted") % N.clear_cache())
 
@@ -352,6 +420,8 @@ def main():
     win.connect("destroy", lambda w: stop_player())                # closing the application ends the video that it started
     atexit.register(stop_player)
     N.migrate_old_cache()
+    if not N.use_storage(S["storage"]):
+        hl.Banner(win, _("The memory card is not available, using the device memory"))
     q, res, page = N.load_last()                                    # the list of the last search: the application may have been closed or killed meanwhile
     if res:
         st["query"], st["results"], st["page"], st["more"] = q, res, page, len(res) >= 10 * max(1, page)

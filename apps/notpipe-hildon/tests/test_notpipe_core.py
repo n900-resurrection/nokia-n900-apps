@@ -7,6 +7,7 @@ os.environ.update(NOTPIPE_DIR=os.path.join(TMP, "cfg"), NOTPIPE_CACHE=os.path.jo
                   NOTPIPE_FFMPEG=os.path.join(HERE, "fake-ffmpeg.sh"), NOTPIPE_PLAYER=os.path.join(HERE, "fake-player.sh"), HOME=TMP)
 sys.path.insert(0, os.path.join(HERE, ".."))
 import notpipe_core as N
+import storage
 
 VIDEO_BYTES = bytes(range(256)) * 400          # 102400 bytes
 AUDIO_BYTES = bytes(reversed(range(256))) * 300  # 76800 bytes
@@ -611,6 +612,70 @@ class Flow(Base):
                 break
             time.sleep(0.01)
         self.assertIn("ValueError", t.poll()[2])
+
+
+class StorageTest(unittest.TestCase):
+    """The move between the device memory and the card (two folders here; the card counts as mounted)."""
+
+    def setUp(self):
+        self.d = tempfile.mkdtemp(dir=TMP)
+        self.saved = (storage.CARD, storage.card_present, N.INTERNAL, N.SAVE_DIR, N.CACHE)
+        storage.CARD = os.path.join(self.d, "card")
+        storage.card_present = lambda: True
+        save = os.path.join(self.d, "internal", "Videos")
+        N.INTERNAL = (save, os.path.join(save, "NotPipe cache"))
+        N.use_storage("internal")
+        self.addCleanup(self.restore)
+        os.makedirs(os.path.join(N.CACHE, "thumbs"))
+        for name in ("Film [BBBBBBBBBBB].mp4", "my own video.mp4", "NotPipe cache/BBBBBBBBBBB-133.mp4", "NotPipe cache/thumbs/BBBBBBBBBBB.jpg"):
+            with open(os.path.join(save, name), "w") as f:
+                f.write(name)
+
+    def restore(self):
+        storage.CARD, storage.card_present, N.INTERNAL, N.SAVE_DIR, N.CACHE = self.saved
+
+    def move(self, target):
+        pairs = N.move_pairs(target)
+        m = storage.Mover(pairs)
+        m.join(30)
+        self.assertEqual(m.poll()[2], None)
+        N.finish_move(target, pairs)
+        return pairs
+
+    def test_to_the_card_and_back(self):
+        old = N.SAVE_DIR
+        self.assertEqual(len(self.move("card")), 3)
+        self.assertEqual(os.listdir(old), ["my own video.mp4"])
+        self.assertEqual(N.SAVE_DIR, os.path.join(storage.CARD, "Videos"))
+        self.assertTrue(os.path.exists(os.path.join(N.CACHE, "thumbs", "BBBBBBBBBBB.jpg")))
+        self.assertEqual(N.saved_ids(), {"BBBBBBBBBBB"})
+        self.move("internal")
+        self.assertEqual(sorted(os.listdir(old)), ["Film [BBBBBBBBBBB].mp4", "NotPipe cache", "my own video.mp4"])
+
+    def test_cancel_removes_nothing(self):
+        m = storage.Mover(N.move_pairs("card"))
+        m.cancel()
+        m.join(30)
+        self.assertIn(m.poll()[2], (None, "cancelled"))
+        self.assertTrue(os.path.exists(os.path.join(N.SAVE_DIR, "Film [BBBBBBBBBBB].mp4")))
+
+    def test_no_space(self):
+        free = storage.free_bytes
+        storage.free_bytes = lambda path: 0
+        try:
+            m = storage.Mover(N.move_pairs("card"))
+            m.join(30)
+        finally:
+            storage.free_bytes = free
+        self.assertIn("space", m.poll()[2])
+
+    def test_missing_card(self):
+        storage.card_present = lambda: False
+        self.assertFalse(N.use_storage("card"))
+        self.assertEqual(N.SAVE_DIR, N.INTERNAL[0])
+        N.CACHE = os.path.join(storage.CARD, "Videos", "NotPipe cache")
+        self.assertRaises(OSError, N.Job, "BBBBBBBBBBB", {"itag": 133, "size": 1, "url": ""}, {"itag": 140, "size": 1, "url": ""})
+        self.assertFalse(os.path.exists(storage.CARD))
 
 
 if __name__ == "__main__":

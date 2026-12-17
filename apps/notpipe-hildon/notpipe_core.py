@@ -11,6 +11,8 @@ two files. They are downloaded with curl into a cache and played together by npl
 """
 import json, os, random, re, shutil, subprocess, threading, time, urllib.parse
 
+import storage
+
 HERE = os.path.dirname(os.path.realpath(__file__))
 HOME = os.environ.get("HOME", "/home/user")
 DIR = os.environ.get("NOTPIPE_DIR") or os.path.join(HOME, ".notpipe")
@@ -28,8 +30,8 @@ INSTANCE_MAX_AGE = 24 * 3600
 CHUNK = 4 * 1024 * 1024                              # a stream is downloaded in pieces of this size (Range requests): one long request is throttled to a trickle
 TRIES = 5                                           # how many instances one call tries
 
-DEFAULTS = {"quality": 240, "audio": 140, "cache_mb": 400}
-CHOICES = {"quality": (144, 240, 360, 480), "audio": (140, 139)}       # audio: itag 140 = AAC 128 kbit/s, 139 = HE-AAC 48 kbit/s
+DEFAULTS = {"quality": 240, "audio": 140, "cache_mb": 400, "storage": "internal"}
+CHOICES = {"quality": (144, 240, 360, 480), "storage": ("internal", "card"), "audio": (140, 139)}       # audio: itag 140 = AAC 128 kbit/s, 139 = HE-AAC 48 kbit/s
 LIMITS = {"cache_mb": (50, 4000)}
 
 
@@ -61,6 +63,48 @@ def save_settings(s):
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(s, f, indent=1)
     os.replace(tmp, SETTINGS)
+
+
+# ---- device memory or memory card ----------------------------------------------------------------------------------------------------------
+
+INTERNAL = (SAVE_DIR, CACHE)
+
+
+def storage_dirs(name):
+    """(folder of the downloaded videos, folder of the cache) for "internal" or "card"."""
+    if name == "card":
+        save = os.path.join(storage.CARD, "Videos")
+        return save, os.path.join(save, "NotPipe cache")
+    return INTERNAL
+
+
+def use_storage(name):
+    """Switch the folders. False when the card was asked for but is not there: the device memory is used then."""
+    global SAVE_DIR, CACHE
+    ok = name != "card" or storage.card_present()
+    SAVE_DIR, CACHE = storage_dirs(name if ok else "internal")
+    return ok
+
+
+def move_pairs(target):
+    """[(file, new place)] of what is in the other place: the cache, and the videos that NotPipe downloaded (other videos stay)."""
+    save, cache = storage_dirs("internal" if target == "card" else "card")
+    new_save, new_cache = storage_dirs(target)
+    if not storage.usable(save):
+        return []
+    try:
+        names = sorted(os.listdir(save))
+    except OSError:
+        names = []
+    mine = [(os.path.join(save, n), os.path.join(new_save, n)) for n in names if re.search(r" \[[A-Za-z0-9_-]{11}\]\.mp4$", n)]
+    return mine + storage.tree(cache, new_cache)
+
+
+def finish_move(target, pairs):
+    """After the copy: use the new folders and remove the originals."""
+    old_save = storage_dirs("internal" if target == "card" else "card")[0]
+    use_storage(target)
+    return storage.delete_sources(pairs, old_save)
 
 
 # ---- formatting ----------------------------------------------------------------------------------------------------------------------------
@@ -512,6 +556,8 @@ class ThumbLoader:
         threading.Thread(target=self._run, daemon=True).start()
 
     def _run(self):
+        if not storage.usable(CACHE):
+            return
         os.makedirs(thumb_dir(), exist_ok=True)
         for vid, url in self.items:
             if self.cancelled:
@@ -595,6 +641,8 @@ class Job:
     def __init__(self, vid, vfmt, afmt, save_to=None):
         self.vpath, self.apath = stream_path(vid, vfmt), stream_path(vid, afmt)
         self.save_to = save_to
+        if not storage.usable(CACHE):
+            raise OSError("the memory card is not available")
         os.makedirs(CACHE, exist_ok=True)
         self.steps = []
         for f, path in ((vfmt, self.vpath), (afmt, self.apath)):
